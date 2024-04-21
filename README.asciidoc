@@ -1,4 +1,10 @@
-﻿++++
-<iframe src="https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=60&pause=1000&center=true&random=false&width=800&height=100&lines=Deployment+document" width="800" height="100" frameBorder="0"></iframe>
-++++
+﻿= *Deployment Script IP1*
 
+WARNING: This script is not yet ready for deployment. It is a work in progress.
+
+== included files:
+
+* link:Start.sh[startup script] - this script will start the whole infrastructure
+** features:
+*** [ ] start the database (not ready)
+*** [x] start compute engine with the application
