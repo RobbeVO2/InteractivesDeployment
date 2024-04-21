@@ -56,58 +56,37 @@ gcloud compute instances create test \
                              npm install npm@latest -g
                              npm install -D webpack-cli 
                              npm install webpack
-                             HOME=/
+                             export DOTNET_CLI_HOME=/
                              export DB_DB=${DB_DB}
                              export DB_HOST=${DB_HOST}
                              export DB_PASS=${DB_PASS}
                              export DB_USER=${DB_USER}
                              export Environment=ASPNETCORE_ENVIRONMENT=Production
                              dotnet publish -c Release -o /publish
-                             sudo mkdir -p /var/www/app
-                             sudo chown -R www-data:www-data /var/www/app
-                             sudo cp -r /publish/* /var/www/app
-                             touch kestrel-app.service
-                             cat <<EOF>> kestrel-app.service
-                             [Unit]
-                             Description=Cloud Demo ASP.NET app
-                             [Service]
-                             WorkingDirectory=/var/www/app
-                             ExecStart=/usr/bin/dotnet /var/www/app/UI_MVC.MvcCore.dll
-                             Restart=always
-                             Environment=ASPNETCORE_ENVIRONMENT=Development
-                             DB_DB=${DB_DB}
-                             DB_HOST=${DB_HOST}
-                             DB_PASS=${DB_PASS}
-                             DB_USER=${DB_USER}
-                             Environment=ASPNETCORE_URLS=http://localhost:5000
-                             [Install]
-                             WantedBy=multi-user.target
-                             EOF
-                             sudo mv kestrel-app.service /etc/systemd/system/
-                             sudo systemctl daemon-reload
-                             sudo systemctl start kestrel-app
-                             dotnet /publish/UI_MVC.dll" 
+                             
+                             dotnet /publish/UI_MVC.dll 
+                              "
                              
                              
 
 
-#gcloud compute firewall-rules delete loadbalancer-backend --quiet
-#gcloud compute instance-groups unmanaged add-instances lb-backend --instances test
-#
-#gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
-#
-#gcloud compute instance-groups set-named-ports lb-backend --named-ports=http:5000
-#
-#gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name http --protocol HTTP --global
-#
-#gcloud compute backend-services add-backend lb-backend --instance-group lb-backend --global --instance-group-zone "$(gcloud config get-value compute/zone)" 
-#
-#gcloud compute url-maps create lb-map --default-service lb-backend
-#
-#gcloud compute target-http-proxies create lb-proxy --url-map lb-map
-#
-#gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80
-#
-#gcloud compute firewall-rules create loadbalancer-backend --source-ranges '130.211.0.0/22,10.0.0.0/8' --target-tags loadbalancer-backend --allow tcp:80,tcp:5000 
-#
-#gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
+gcloud compute firewall-rules delete loadbalancer-backend --quiet
+gcloud compute instance-groups unmanaged add-instances lb-backend --instances test
+
+gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
+
+gcloud compute instance-groups set-named-ports lb-backend --named-ports=http:5000
+
+gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name http --protocol HTTP --global
+
+gcloud compute backend-services add-backend lb-backend --instance-group lb-backend --global --instance-group-zone "$(gcloud config get-value compute/zone)" 
+
+gcloud compute url-maps create lb-map --default-service lb-backend
+
+gcloud compute target-http-proxies create lb-proxy --url-map lb-map
+
+gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80
+
+gcloud compute firewall-rules create loadbalancer-backend --source-ranges '130.211.0.0/22,10.0.0.0/8' --target-tags loadbalancer-backend --allow tcp:80,tcp:5000 
+
+gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
