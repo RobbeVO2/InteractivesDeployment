@@ -63,13 +63,12 @@ gcloud compute instances create test \
                              export DB_USER=${DB_USER}
                              export Environment=ASPNETCORE_ENVIRONMENT=Production
                              dotnet publish -c Release -o /publish
-                             
-                             dotnet /publish/UI_MVC.dll 
+                             dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
                               "
                              
                              
 
-
+gcloud compute firewall-rules create allowhttp --action=ALLOW --rules=tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
 gcloud compute firewall-rules delete loadbalancer-backend --quiet
 gcloud compute instance-groups unmanaged add-instances lb-backend --instances test
 
@@ -77,7 +76,7 @@ gcloud compute http-health-checks create lb-health --check-interval 5s --unhealt
 
 gcloud compute instance-groups set-named-ports lb-backend --named-ports=http:5000
 
-gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name http --protocol HTTP --global
+gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP --global
 
 gcloud compute backend-services add-backend lb-backend --instance-group lb-backend --global --instance-group-zone "$(gcloud config get-value compute/zone)" 
 
@@ -86,7 +85,5 @@ gcloud compute url-maps create lb-map --default-service lb-backend
 gcloud compute target-http-proxies create lb-proxy --url-map lb-map
 
 gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80
-
-gcloud compute firewall-rules create loadbalancer-backend --source-ranges '130.211.0.0/22,10.0.0.0/8' --target-tags loadbalancer-backend --allow tcp:80,tcp:5000 
 
 gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
