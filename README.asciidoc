@@ -1,10 +1,25 @@
-﻿= *Deployment Script IP1*
+﻿= *Deployment Script IP1 Interactives*
 
 WARNING: This script is not yet ready for deployment. It is a work in progress.
 
-== included files:
+== [black]#Included files:#
 
-* link:Start.sh[startup script] - this script will start the whole infrastructure
-** features:
-*** [ ] start the database (not ready)
-*** [x] start compute engine with the application
+link:Start.sh[startup script] - this script will start the whole infrastructure
+
+NOTE: this currently just starts a compute engine manually no via a template
+
+
+* colors
+
+** [red]#Red# - not ready and currently not working on it.
+
+** [yellow]#Yellow# - in progress but not yet completed or needs to be changed.
+
+** [green]#Green# - completed and working.
+
+** [aqua]#Aqua# - feature works but not automated .
+
+== [black]#*Deployment Steps:*#
+.features
+|===
+|feature |ready |description
