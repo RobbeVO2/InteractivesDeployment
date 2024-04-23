@@ -140,19 +140,21 @@ function delete_infrastructure() {
     gcloud sql instances delete $DB_NAME  --quiet
     echo -e "${YELLOW}Deleting lb frontend${STANDARD_COLOR}"
     gcloud compute forwarding-rules delete lb-frontend --global --quiet
-    echo -e "${YELLOW}Deleting lb backend ${STANDARD_COLOR}"
-    gcloud compute backend-services delete lb-backend --global --quiet 
+    
     echo -e "${YELLOW}Deleting lb proxy${STANDARD_COLOR}"
     gcloud compute target-http-proxies delete lb-proxy --quiet
 #    sleep 45
     echo -e "${YELLOW}Deleting lb map ${STANDARD_COLOR}"
     gcloud compute url-maps delete lb-map --quiet > /dev/null
+    echo -e "${YELLOW}Deleting lb backend ${STANDARD_COLOR}"
+        gcloud compute backend-services delete lb-backend --global --quiet 
     echo -e "${YELLOW}Deleting healthcheck ${STANDARD_COLOR}"
     gcloud compute http-health-checks delete lb-health --quiet 
-    echo -e "${YELLOW}Deleting instance template ${STANDARD_COLOR}"
-    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
     echo -e "${YELLOW}Deleting instance-group ${STANDARD_COLOR}"
     gcloud compute instance-groups managed delete "$(gcloud compute instance-groups list --format="value(name)")" --quiet
+    echo -e "${YELLOW}Deleting instance template ${STANDARD_COLOR}"
+    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
+    
     echo -e "${YELLOW}Deleting firewall rules ${STANDARD_COLOR}"
     gcloud compute firewall-rules delete allowhttp --quiet 
     gcloud compute firewall-rules delete loadbalancer-backend --quiet
