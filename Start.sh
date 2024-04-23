@@ -9,81 +9,157 @@ echo -e "${CYAN}#|        Interactives         |${STANDARD_COLOR}"
 echo -e "${CYAN}#|        Start script         |${STANDARD_COLOR}"
 echo -e "${CYAN}#|           gcloud            |${STANDARD_COLOR}"
 echo -e "${CYAN}################################${STANDARD_COLOR}"
+function show_menu() {
+    echo -e "${CYAN}---------Menu---------${STANDARD_COLOR}"
+    echo -e "${CYAN}1. Setup infrastructure${STANDARD_COLOR}"
+    echo -e "${CYAN}2. Delete infrastructure${STANDARD_COLOR}"
+    echo -e "${CYAN}3. Exit${STANDARD_COLOR}"
+    read -p "Enter your choice: " choice
+    case $choice in
+        1) setup_infrastructure;;
+        2) delete_infrastructure;;
+        3) exit 0;;
+        *) echo -e "${RED}Invalid choice${STANDARD_COLOR}";;
+    esac
+}
+function checks() {
+     if (find gcloud --version >> /dev/null); then
+            echo -e " ${GREEN}gcloud is installed${STANDARD_COLOR}"
+        else
+            echo  -e  " ${RED}gcloud sdk is not installed please install install it before running this script${STANDARD_COLOR}"
+            exit 1
+        fi
+        if(gcloud services list --enabled | grep -q sqladmin.googleapis.com); then
+            echo -e " ${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
+        else
+            echo -e " ${RED}sqladmin.googleapis.com is not enabled${STANDARD_COLOR}"
+            echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+            gcloud services enable sqladmin.googleapis.com
+            echo -e "${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
+        fi
+        if(gcloud services list --enabled | grep -q compute.googleapis.com); then
+            echo -e " ${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
+        else
+            echo  -e  " ${RED}compute.googleapis.com is not enabled${STANDARD_COLOR}"
+            echo -e echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+            gcloud services enable compute.googleapis.com
+            echo -e "${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
+        fi
+#        gcloud projects get-iam-policy "$(gcloud config list --format="value(core.project)")" --flatten="bindings[].members" --format='table(bindings.role)' | grep -q roles/cloudsql.admin
+        
+        gcloud projects add-iam-policy-binding "$( gcloud config list --format="value(core.project)")" \
+            --member=user:"$( gcloud config list --format="value(core.account)")" \
+            --role=roles/cloudsql.admin
 
-source ./CONFIG.txt
-gitlab_url="https://${gitlab_username}:${gitlab_token}@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git"
-echo -e "${YELLOW}gcloud installed?${STANDARD_COLOR}" 
-if (find gcloud --version >> /dev/null); then
-    echo -e " ${GREEN}gcloud is installed${STANDARD_COLOR}"
-else
-    echo  -e  " ${RED}gcloud sdk is not installed please install install it before running this script${STANDARD_COLOR}"
-    exit 1
-fi
-echo -e "${CYAN}-----Starting the deployment-----${STANDARD_COLOR}"
-echo -e "${YELLOW}gcloud project configured?${STANDARD_COLOR}"
-if (gcloud config list --format='value(core.project)' >>/dev/null); then
-    echo -e " ${GREEN}gcloud project is configured${STANDARD_COLOR}"
-else
-    echo  -e  " ${RED}gcloud sdk is not configured please configure it before running this script${STANDARD_COLOR}"
-    exit 1
-fi
-gcloud compute instances delete test --quiet
-gcloud config set project $PROJECT_ID
-gcloud config set compute/zone $ZONE
-gcloud compute instance-groups unmanaged delete "$(gcloud compute instance-groups list --format="value(name)")"
-gcloud compute instance-groups unmanaged create lb-backend --zone=$ZONE
-
-gcloud compute instances create test \
-  --image-project=debian-cloud \
-  --image-family=debian-12 \
-  --machine-type=e2-medium \
-  --metadata=startup-script="#!/bin/bash
-                             source ./CONFIG.txt
-                             sudo apt-get install -y git
-                             wget https://packages.microsoft.com/config/debian/10/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
-                             sudo dpkg -i packages-microsoft-prod.deb
-                             rm packages-microsoft-prod.deb
-                             sudo apt-get update -y
-                             sudo apt-get install -y nodejs                             
-                             sudo apt-get install -y npm
-                             sudo apt-get install -y apt-transport-https              
-                             sudo apt-get update -y
-                             sudo apt-get install -y dotnet-runtime-7.0
-                             sudo apt-get install -y dotnet-sdk-7.0 
-                             echo 'export PATH=\$PATH:/usr/share/dotnet' >> ~/.bashrc
-                             git clone ${gitlab_url}
-                             cd /development/UI_MVC/
-                             npm install npm@latest -g
-                             npm install -D webpack-cli 
-                             npm install webpack
-                             export DOTNET_CLI_HOME=/
-                             export DB_DB=${DB_DB}
-                             export DB_HOST=${DB_HOST}
-                             export DB_PASS=${DB_PASS}
-                             export DB_USER=${DB_USER}
-                             export Environment=ASPNETCORE_ENVIRONMENT=Production
-                             dotnet publish -c Release -o /publish
-                             dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
-                              "
-                             
-                             
-
-gcloud compute firewall-rules create allowhttp --action=ALLOW --rules=tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
-gcloud compute firewall-rules delete loadbalancer-backend --quiet
-gcloud compute instance-groups unmanaged add-instances lb-backend --instances test
-
-gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
-
-gcloud compute instance-groups set-named-ports lb-backend --named-ports=http:5000
-
-gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP --global
-
-gcloud compute backend-services add-backend lb-backend --instance-group lb-backend --global --instance-group-zone "$(gcloud config get-value compute/zone)" 
-
-gcloud compute url-maps create lb-map --default-service lb-backend
-
-gcloud compute target-http-proxies create lb-proxy --url-map lb-map
-
-gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80
-
-gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
+        
+}
+function setup_infrastructure() {
+    source ./CONFIG.txt
+    gitlab_url="https://${gitlab_username}:${gitlab_token}@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git"
+    echo -e "${YELLOW}gcloud installed?${STANDARD_COLOR}" 
+    checks
+    echo -e "${CYAN}-----Starting the deployment-----${STANDARD_COLOR}"
+    echo -e "${YELLOW}gcloud project configured?${STANDARD_COLOR}"
+    if (gcloud config list --format='value(core.project)' >>/dev/null); then
+        echo -e " ${GREEN}gcloud project is configured${STANDARD_COLOR}"
+    else
+        echo  -e  " ${RED}gcloud sdk is not configured please configure it before running this script${STANDARD_COLOR}"
+        exit 1
+    fi
+    echo -e "${CYAN} Creating the database${STANDARD_COLOR}"
+    if(gcloud sql instances list --format="value(name)" | grep -q $DB_NAME); then
+        echo -e "${YELLOW}Database already exists${STANDARD_COLOR}"
+    else
+        echo -e "${YELLOW}Creating database${STANDARD_COLOR}"
+        gcloud sql instances create "$DB_NAME" --database-version="$DB_TYPE" --tier="$DB_ENGINE_TYPE" --region="$REGION" --root-password="$DB_PASS" --authorized-networks="0.0.0.0/0"
+    fi
+     
+    
+    DB_HOST=\"$(gcloud sql instances describe $DB_NAME --format="value(ipAddresses.ipAddress)" | cut -d ';' -f 1)\"
+    gcloud compute instance-templates create $TEMPLATE_NAME \
+          --image-project=debian-cloud \
+          --image-family=debian-12 \
+          --machine-type=$MACHINE_TYPE \
+          --metadata=startup-script="#!/bin/bash
+                                     source ./CONFIG.txt
+                                     sudo apt-get install -y git
+                                     wget https://packages.microsoft.com/config/debian/10/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
+                                     sudo dpkg -i packages-microsoft-prod.deb
+                                     rm packages-microsoft-prod.deb
+                                     sudo apt-get update -y
+                                     sudo apt-get install -y nodejs                             
+                                     sudo apt-get install -y npm
+                                     sudo apt-get install -y apt-transport-https              
+                                     sudo apt-get update -y
+                                     sudo apt-get install -y dotnet-runtime-7.0
+                                     sudo apt-get install -y dotnet-sdk-7.0 
+                                     echo 'export PATH=\$PATH:/usr/share/dotnet' >> ~/.bashrc
+                                     git clone ${gitlab_url}
+                                     cd /development/UI_MVC/
+                                     npm install npm@latest -g
+                                     npm install -D webpack-cli 
+                                     npm install webpack
+                                     export DOTNET_CLI_HOME=/
+                                     export DB_DB=${DB_DB}
+                                     export DB_HOST=${DB_HOST}
+                                     export DB_PASS=${DB_PASS}
+                                     export DB_USER=${DB_USER}
+                                     export Environment=ASPNETCORE_ENVIRONMENT=Production
+                                     dotnet publish -c Release -o /publish
+                                     dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
+                                      "
+    gcloud compute instance-groups managed create instance-group --zone=$ZONE --template=$TEMPLATE_NAME --size=2
+    gcloud compute firewall-rules create allowhttp --action=ALLOW --rules=tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
+    gcloud compute instance-groups managed set-autoscaling instance-group \
+      --max-num-replicas 5 \
+      --target-cpu-utilization 0.60 \
+      --cool-down-period 300
+    
+    gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
+    
+    gcloud compute instance-groups set-named-ports instance-group --named-ports=http:5000
+    
+    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP --global
+    
+    gcloud compute backend-services add-backend lb-backend --instance-group instance-group --global --instance-group-zone "$(gcloud config get-value compute/zone)" 
+    
+    gcloud compute url-maps create lb-map --default-service lb-backend
+    
+    gcloud compute target-http-proxies create lb-proxy --url-map lb-map
+    
+    gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80
+    
+    gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
+    show_menu
+}
+function delete_infrastructure() {
+  checks
+  source ./CONFIG.txt
+    echo -e "${CYAN}-----Deleting the deployment-----${STANDARD_COLOR}"
+    echo -e "${YELLOW}Deleting the database${STANDARD_COLOR}"
+    gcloud sql instances delete $DB_NAME  --quiet
+    echo -e "${YELLOW}Deleting lb frontend${STANDARD_COLOR}"
+    gcloud compute forwarding-rules delete lb-frontend --global --quiet
+    echo -e "${YELLOW}Deleting lb backend ${STANDARD_COLOR}"
+    gcloud compute backend-services delete lb-backend --global --quiet 
+    echo -e "${YELLOW}Deleting lb proxy${STANDARD_COLOR}"
+    gcloud compute target-http-proxies delete lb-proxy --quiet
+#    sleep 45
+    echo -e "${YELLOW}Deleting lb map ${STANDARD_COLOR}"
+    gcloud compute url-maps delete lb-map --quiet > /dev/null
+    echo -e "${YELLOW}Deleting healthcheck ${STANDARD_COLOR}"
+    gcloud compute http-health-checks delete lb-health --quiet 
+    echo -e "${YELLOW}Deleting instance template ${STANDARD_COLOR}"
+    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
+    echo -e "${YELLOW}Deleting instance-group ${STANDARD_COLOR}"
+    gcloud compute instance-groups managed delete "$(gcloud compute instance-groups list --format="value(name)")" --quiet
+    echo -e "${YELLOW}Deleting firewall rules ${STANDARD_COLOR}"
+    gcloud compute firewall-rules delete allowhttp --quiet 
+    gcloud compute firewall-rules delete loadbalancer-backend --quiet
+    echo -e "$GREEN succesfully deleted $STANDARD_COLOR"
+    
+    
+    
+    show_menu
+}
+show_menu
