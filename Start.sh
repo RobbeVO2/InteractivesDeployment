@@ -99,6 +99,7 @@ function setup_infrastructure() {
                                      npm install npm@latest -g
                                      npm install -D webpack-cli 
                                      npm install webpack
+                                     npm i chart.js
                                      export DOTNET_CLI_HOME=/
                                      export DB_DB=${DB_DB}
                                      export DB_HOST=${DB_HOST}

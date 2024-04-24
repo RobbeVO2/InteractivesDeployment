@@ -8,18 +8,11 @@ link:Start.sh[startup script] - this script will start the whole infrastructure
 
 NOTE: this currently just starts a compute engine manually no via a template
 
-
-* colors
-
-** [red]#Red# - not ready and currently not working on it.
-
-** [yellow]#Yellow# - in progress but not yet completed or needs to be changed.
-
-** [green]#Green# - completed and working.
-
-** [aqua]#Aqua# - feature works but not automated .
-
 == [black]#*Deployment Steps:*#
 .features
 |===
-|feature |ready |description
+|feature |readiness |description
+|startup script  | not ready|make the startup script work and give it a menu
+|loadbalancer |ready | create a loadbalancer to distribute the traffic to the compute engines
+|compute engine |ready | create a compute engines from template to run the application
+|instance group |ready | use instancegroups to manage the compute engines
