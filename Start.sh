@@ -9,6 +9,12 @@ echo -e "${CYAN}#|        Interactives         |${STANDARD_COLOR}"
 echo -e "${CYAN}#|        Start script         |${STANDARD_COLOR}"
 echo -e "${CYAN}#|           gcloud            |${STANDARD_COLOR}"
 echo -e "${CYAN}################################${STANDARD_COLOR}"
+function checkerror() {
+    if [ $? -ne 0 ]; then
+        echo -e "${RED}Error occured${STANDARD_COLOR}"
+        countErros=$((countErros+1))
+    fi
+}
 function show_menu() {
     echo -e "${CYAN}---------Menu---------${STANDARD_COLOR}"
     echo -e "${CYAN}1. Setup infrastructure${STANDARD_COLOR}"
@@ -49,11 +55,13 @@ function checks() {
         
         gcloud projects add-iam-policy-binding "$( gcloud config list --format="value(core.project)")" \
             --member=user:"$( gcloud config list --format="value(core.account)")" \
-            --role=roles/cloudsql.admin
+            --role=roles/cloudsql.admin \
+            --quiet
 
         
 }
 function setup_infrastructure() {
+    countErros=0
     source ./CONFIG.txt
     gitlab_url="https://${gitlab_username}:${gitlab_token}@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git"
     echo -e "${YELLOW}gcloud installed?${STANDARD_COLOR}" 
@@ -76,6 +84,10 @@ function setup_infrastructure() {
      
     
     DB_HOST=\"$(gcloud sql instances describe $DB_NAME --format="value(ipAddresses.ipAddress)" | cut -d ';' -f 1)\"
+    if(gcloud compute instance-templates list --format="value(name)" | grep -q $TEMPLATE_NAME)
+    then
+    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
+    fi
     gcloud compute instance-templates create $TEMPLATE_NAME \
           --image-project=debian-cloud \
           --image-family=debian-12 \
@@ -109,60 +121,77 @@ function setup_infrastructure() {
                                      dotnet publish -c Release -o /publish
                                      dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
                                       "
-    gcloud compute instance-groups managed create instance-group --zone=$ZONE --template=$TEMPLATE_NAME --size=2
+    gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
+    checkerror
     gcloud compute firewall-rules create allowhttp --action=ALLOW --rules=tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
-    gcloud compute instance-groups managed set-autoscaling instance-group \
+    checkerror
+    gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE\
       --max-num-replicas 5 \
       --target-cpu-utilization 0.60 \
       --cool-down-period 300
-    
+    checkerror
     gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
-    
-    gcloud compute instance-groups set-named-ports instance-group --named-ports=http:5000
-    
+    checkerror
+    gcloud compute instance-groups set-named-ports $INSTANCE_GROUP_NAME --named-ports=http:5000 --zone=$ZONE 
+    checkerror
     gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP --global
-    
-    gcloud compute backend-services add-backend lb-backend --instance-group instance-group --global --instance-group-zone "$(gcloud config get-value compute/zone)" 
-    
-    gcloud compute url-maps create lb-map --default-service lb-backend
-    
+    checkerror
+    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE
+    checkerror
+    gcloud compute url-maps create lb-map --default-service lb-backend 
+    checkerror
     gcloud compute target-http-proxies create lb-proxy --url-map lb-map
-    
-    gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80
-    
+    checkerror
+    gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80 
+    checkerror
     gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
+    if (which ntfy 2> /dev/null)
+        then
+        ntfy send -m "Infrastructure startup completed with ip \"$(gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)')\" and $countErros errors" robskigcloud
+    fi
+    countErros=0
     show_menu
 }
 function delete_infrastructure() {
+  
   checks
   source ./CONFIG.txt
     echo -e "${CYAN}-----Deleting the deployment-----${STANDARD_COLOR}"
     echo -e "${YELLOW}Deleting the database${STANDARD_COLOR}"
-    gcloud sql instances delete $DB_NAME  --quiet
+    gcloud sql instances delete $DB_NAME  --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting lb frontend${STANDARD_COLOR}"
-    gcloud compute forwarding-rules delete lb-frontend --global --quiet
-    
+    gcloud compute forwarding-rules delete lb-frontend --global --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting lb proxy${STANDARD_COLOR}"
-    gcloud compute target-http-proxies delete lb-proxy --quiet
-#    sleep 45
+    gcloud compute target-http-proxies delete lb-proxy --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting lb map ${STANDARD_COLOR}"
-    gcloud compute url-maps delete lb-map --quiet > /dev/null
+    gcloud compute url-maps delete lb-map  --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting lb backend ${STANDARD_COLOR}"
-        gcloud compute backend-services delete lb-backend --global --quiet 
+    gcloud compute backend-services delete lb-backend --global --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting healthcheck ${STANDARD_COLOR}"
-    gcloud compute http-health-checks delete lb-health --quiet 
+    gcloud compute http-health-checks delete lb-health  --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting instance-group ${STANDARD_COLOR}"
-    gcloud compute instance-groups managed delete "$(gcloud compute instance-groups list --format="value(name)")" --quiet
+    gcloud compute instance-groups managed delete $INSTANCE_GROUP_NAME --zone=$ZONE --quiet &> /dev/null
+    checkerror
     echo -e "${YELLOW}Deleting instance template ${STANDARD_COLOR}"
-    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
-    
+    gcloud compute instance-templates delete $TEMPLATE_NAME --quiet &> /dev/null
+    checkerror    
     echo -e "${YELLOW}Deleting firewall rules ${STANDARD_COLOR}"
-    gcloud compute firewall-rules delete allowhttp --quiet 
-    gcloud compute firewall-rules delete loadbalancer-backend --quiet
+    gcloud compute firewall-rules delete allowhttp --quiet &> /dev/null
+    checkerror
     echo -e "$GREEN succesfully deleted $STANDARD_COLOR"
     
-    
-    
+    if ( which ntfy  &> /dev/null)
+    then
+    echo "sending notification"
+    ntfy send -m "Infrastructure deletion completed with $countErros errors" robskigcloud > /dev/null
+    fi
+    countErros=0
     show_menu
 }
 show_menu
