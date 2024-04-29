@@ -13,6 +13,15 @@ NOTE: this currently just starts a compute engine manually no via a template
 |===
 |feature |readiness |description
 |startup script  | not ready|make the startup script work and give it a menu
-|loadbalancer |ready | create a loadbalancer to distribute the traffic to the compute engines
+|loadbalancer |ready (static ip still needed) | create a loadbalancer to distribute the traffic to the compute engines
 |compute engine |ready | create a compute engines from template to run the application
 |instance group |ready | use instancegroups to manage the compute engines
+|buckets|not ready|make a bucket where the application can store images and video's
+|database|ready|create a database that stores the application data and dynamically gives its ip to the compute engines
+|firewall|not ready (now allows everything)|create a firewall that only allows traffic from the loadbalancer
+|domain name|not ready| link the domain name to the loadbalancer
+|update instances|not ready| make instances update the repository and restart the application|
+|===
+
+== the config file should look like this
+
