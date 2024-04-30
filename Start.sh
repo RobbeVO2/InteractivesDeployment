@@ -120,13 +120,10 @@ function setup_infrastructure() {
                                      dotnet publish -c Release -o /publish
                                      dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
                                       "
-    gcloud compute addresses create lb-address \
-    --global \
-    --ip-version IPV4
-                                        
+                               
     gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
     checkerror
-    gcloud compute firewall-rules create allowhttp --action=ALLOW --rules=tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
+    gcloud compute firewall-rules create allowhttps --action=ALLOW --rules=tcp:443,tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
     checkerror
     gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE\
       --max-num-replicas 5 \
@@ -141,11 +138,14 @@ function setup_infrastructure() {
     checkerror
     gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE
     checkerror
+#    gcloud compute ssl-certificates create my-ssl-cert --domains "www.interactives.site" --global 
     gcloud compute url-maps create lb-map --default-service lb-backend 
     checkerror
-    gcloud compute target-https-proxies create lb-proxy --url-map lb-map --ssl-certificates my-ssl-cert
+#    gcloud compute target-http-proxies create lb-proxy-http --url-map lb-map
+    gcloud compute target-https-proxies create lb-proxy --url-map lb-map \
+#    --ssl-certificates my-ssl-cert --ssl-policy=my-ssl-policy
     checkerror
-    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports 443 --address lb-address
+    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address lb-address
     checkerror
     gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
     
@@ -187,7 +187,7 @@ function delete_infrastructure() {
     gcloud compute instance-templates delete $TEMPLATE_NAME --quiet &> /dev/null
     checkerror    
     echo -e "${YELLOW}Deleting firewall rules ${STANDARD_COLOR}"
-    gcloud compute firewall-rules delete allowhttp --quiet &> /dev/null
+    gcloud compute firewall-rules delete allowhttps --quiet &> /dev/null
     checkerror
     echo -e "$GREEN succesfully deleted $STANDARD_COLOR"
     
