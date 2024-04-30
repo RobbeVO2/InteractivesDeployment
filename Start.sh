@@ -120,6 +120,10 @@ function setup_infrastructure() {
                                      dotnet publish -c Release -o /publish
                                      dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
                                       "
+    gcloud compute addresses create lb-address \
+    --global \
+    --ip-version IPV4
+                                        
     gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
     checkerror
     gcloud compute firewall-rules create allowhttp --action=ALLOW --rules=tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
@@ -139,11 +143,13 @@ function setup_infrastructure() {
     checkerror
     gcloud compute url-maps create lb-map --default-service lb-backend 
     checkerror
-    gcloud compute target-http-proxies create lb-proxy --url-map lb-map
+    gcloud compute target-https-proxies create lb-proxy --url-map lb-map --ssl-certificates my-ssl-cert
     checkerror
-    gcloud compute forwarding-rules create lb-frontend --global --target-http-proxy lb-proxy --ports 80 
+    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports 443 --address lb-address
     checkerror
     gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
+    
+    echo -e "${GREEN}Infrastructure setup completed${STANDARD_COLOR}"
     if (which ntfy 2> /dev/null)
         then
         ntfy send -m "Infrastructure startup completed with ip \"$(gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)')\" and $countErros errors" robskigcloud
@@ -152,7 +158,7 @@ function setup_infrastructure() {
     show_menu
 }
 function delete_infrastructure() {
-  
+  countErros=0
   checks
   source ./CONFIG.txt
     echo -e "${CYAN}-----Deleting the deployment-----${STANDARD_COLOR}"
@@ -163,7 +169,7 @@ function delete_infrastructure() {
     gcloud compute forwarding-rules delete lb-frontend --global --quiet &> /dev/null
     checkerror
     echo -e "${YELLOW}Deleting lb proxy${STANDARD_COLOR}"
-    gcloud compute target-http-proxies delete lb-proxy --quiet &> /dev/null
+    gcloud compute target-https-proxies delete lb-proxy --quiet &> /dev/null
     checkerror
     echo -e "${YELLOW}Deleting lb map ${STANDARD_COLOR}"
     gcloud compute url-maps delete lb-map  --quiet &> /dev/null
@@ -192,5 +198,8 @@ function delete_infrastructure() {
     fi
     countErros=0
     show_menu
+}
+function Update_instances() {
+gcloud compute ssh interactives-instance-group-zssl --zone "europe-west1-d" --command "sudo rm -rf /development && cd / && sudo git clone https://Robski27:glpat-91u1MhULTNQT6E-Wjt-G@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git &&cd /development/UI_MVC/ && sudo dotnet publish -c Release -o /publish && dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000"     
 }
 show_menu
