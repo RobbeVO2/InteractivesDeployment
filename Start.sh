@@ -143,14 +143,14 @@ function setup_infrastructure() {
     checkerror
 #    gcloud compute target-http-proxies create lb-proxy-http --url-map lb-map
     gcloud compute target-https-proxies create lb-proxy --url-map lb-map \
-#    --ssl-certificates my-ssl-cert --ssl-policy=my-ssl-policy
+    --ssl-certificates my-ssl-cert --ssl-policy=my-ssl-policy
     checkerror
     gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address lb-address
     checkerror
     gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
     
     echo -e "${GREEN}Infrastructure setup completed${STANDARD_COLOR}"
-    if (which ntfy 2> /dev/null)
+    if (which ntfy &> /dev/null)
         then
         ntfy send -m "Infrastructure startup completed with ip \"$(gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)')\" and $countErros errors" robskigcloud
     fi
