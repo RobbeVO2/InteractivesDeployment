@@ -108,17 +108,55 @@ function setup_infrastructure() {
                                      git clone ${gitlab_url}
                                      cd /development/UI_MVC/
                                      npm install npm@latest -g
-                                     npm install -D webpack-cli 
-                                     npm install webpack
-                                     npm i chart.js
+                                     cd /development/UI_MVC/ClientApp
+                                     echo 'npm install'
+                                     npm install
+                                     cd /development/UI_MVC/
+                                     npm install -D webpack-cli -g  
+                                     npm install webpack -g
+                                     npm i ts-loader --save-dev -g
+                                     npm i chart.js -g
+                                     npm i @microsoft/signalr -g
+                                     
                                      export DOTNET_CLI_HOME=/
-                                     export DB_DB=${DB_DB}
-                                     export DB_HOST=${DB_HOST}
-                                     export DB_PASS=${DB_PASS}
-                                     export DB_USER=${DB_USER}
-                                     export Environment=ASPNETCORE_ENVIRONMENT=Production
-                                     dotnet publish -c Release -o /publish
-                                     dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000
+                                     export DB_DB=${DB_DB} >> ~/.bashrc
+                                     export DB_HOST=${DB_HOST}  >> ~/.bashrc
+                                     export DB_PASS=${DB_PASS} >> ~/.bashrc
+                                     export DB_USER=${DB_USER} >> ~/.bashrc
+                                     export Environment=ASPNETCORE_ENVIRONMENT=Production >> ~/.bashrc
+                                     source ~/.bashrc
+                                     cd /development/UI_MVC/
+                                     dotnet publish  UI_MVC.csproj -c Release -o /publish
+                                     
+                                     mkdir -p /var/www/phygital
+                                     chown -R www-data:www-data /var/www/phygital
+                                     cp -r /publish /var/www/phygital
+                                     
+                                    
+                                     cat <<EOF | sudo tee /etc/systemd/system/phygital.service > /dev/null
+                                     [Unit]
+                                     Description=.NET App
+                                     
+                                     [Service]
+                                     WorkingDirectory=/Application/$PROJECT_DIR
+                                     ExecStart=/usr/bin/dotnet /var/www/phygital/UI_MVC.dll
+                                     Restart=always
+                                     Type=idle
+                                     # Restart service after 10 seconds if it crashes
+                                     RestartSec=10
+                                     SyslogIdentifier=phygital
+                                     User=root
+                                     Environment=ASPNETCORE_ENVIRONMENT=Production
+                                     
+                                     [Install]
+                                     WantedBy=multi-user.target
+                                    EOF"+"
+                                     
+                                     mv phygital.service /etc/systemd/system/
+                                     systemctl daemon-reload
+                                     systemctl enable phygital.service
+                                     systemctl start phygital.service
+                                     
                                       "
                                
     gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
@@ -200,6 +238,6 @@ function delete_infrastructure() {
     show_menu
 }
 function Update_instances() {
-gcloud compute ssh interactives-instance-group-zssl --zone "europe-west1-d" --command "sudo rm -rf /development && cd / && sudo git clone https://Robski27:glpat-91u1MhULTNQT6E-Wjt-G@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git &&cd /development/UI_MVC/ && sudo dotnet publish -c Release -o /publish && dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000"     
+gcloud compute ssh interactives-instance-group-zssl --zone "europe-west1-d" --command "sudo rm -rf /development && cd / && sudo git clone https://Robski27:glpat-91u1MhULTNQT6E-Wjt-G@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git && cd /development/UI_MVC/ && sudo dotnet publish UI_MVC.csproj -c Release -o /publish && dotnet /publish/UI_MVC.dll --urls=http://0.0.0.0:5000"     
 }
 show_menu
