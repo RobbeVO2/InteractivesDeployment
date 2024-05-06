@@ -6,7 +6,7 @@ WARNING: This script is not yet ready for deployment. It is a work in progress.
 
 link:Start.sh[startup script] - this script will start the whole infrastructure
 
-NOTE: this currently just starts a compute engine manually no via a template
+NOTE: you will need to add your own dns record to the domain and make your own static ip for the loadbalancer and also an ssl certificate in gcloud for the loadbalancer's 
 
 == [black]#*Deployment Steps:*#
 .features
@@ -23,5 +23,25 @@ NOTE: this currently just starts a compute engine manually no via a template
 |update instances|not ready| make instances update the repository and restart the application|
 |===
 
-== the config file should look like this
+== the config file should look like this(variable=value) ==
+|===
+|variable |value | comment
+|PROJECT_ID |"project_ID" | not used yet
+|BILLING_ACCOUNT |"billing_account" | not used yet
+|REGION |"region" | /
+|ZONE |"zone" | /
+|STARTUP_SCRIPT |"path to startup script" | not used yet
+|GITLAB_URL|"gitlab url"| /
+|GITLAB_USERNAME |"gitlab_username" | /
+|GITLAB_TOKEN |"gitlab_token" | /
+|TEMPLATE_NAME |"template_name" | /
+|MACHINE_TYPE |"machine_type" | gcloud machine type (e2-medium)
+|DB_NAME |"db_name" | /
+|DB_USER |"db_user" | /
+|DB_PASS |"db_pass" | /
+|DB_DB |"db_ip" | /
+|DB_TYPE |"db_type" | google cloud sql type (POSTGRES_15)
+|DB_ENGINE_TYPE |"db_engine_type" | google cloud sql engine type (db-g1-small)
+|INSTANCE_GROUP_NAME |"instance_group_name" | /
+|===
 

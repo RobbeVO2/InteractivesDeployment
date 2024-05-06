@@ -63,7 +63,9 @@ function checks() {
 function setup_infrastructure() {
     countErros=0
     source ./CONFIG.txt
-    gitlab_url="https://${gitlab_username}:${gitlab_token}@gitlab.com/kdg-ti/integratieproject-1/202324/18_interactives/development.git"
+    after_https=$(echo $GITLAB_URL| grep -oP '(?<=https://).*')
+    gitlab_url="https://${GITLAB_USERNAME}:${GITLAB_TOKEN}@${after_https}"
+    echo gitlab url
     echo -e "${YELLOW}gcloud installed?${STANDARD_COLOR}" 
     checks
     echo -e "${CYAN}-----Starting the deployment-----${STANDARD_COLOR}"
@@ -92,70 +94,72 @@ function setup_infrastructure() {
           --image-project=debian-cloud \
           --image-family=debian-12 \
           --machine-type=$MACHINE_TYPE \
-          --metadata=startup-script="#!/bin/bash
-                                     sudo apt-get install -y git
-                                     wget https://packages.microsoft.com/config/debian/10/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
-                                     sudo dpkg -i packages-microsoft-prod.deb
-                                     rm packages-microsoft-prod.deb
-                                     sudo apt-get update -y
-                                     sudo apt-get install -y nodejs                             
-                                     sudo apt-get install -y npm
-                                     sudo apt-get install -y apt-transport-https              
-                                     sudo apt-get update -y
-                                     sudo apt-get install -y dotnet-runtime-7.0
-                                     sudo apt-get install -y dotnet-sdk-7.0 
-                                     echo 'export PATH=\$PATH:/usr/share/dotnet' >> ~/.bashrc
-                                     git clone ${gitlab_url}
-                                     cd /development/UI_MVC/
-                                     npm install npm@latest -g
-                                     cd /development/UI_MVC/ClientApp
-                                     echo 'npm install'
-                                     npm install
-                                     cd /development/UI_MVC/
-                                     npm install -D webpack-cli -g  
-                                     npm install webpack -g
-                                     npm i ts-loader --save-dev -g
-                                     npm i chart.js -g
-                                     npm i @microsoft/signalr -g
-                                     
-                                     export DOTNET_CLI_HOME=/
-                                     export DB_DB=${DB_DB} >> ~/.bashrc
-                                     export DB_HOST=${DB_HOST}  >> ~/.bashrc
-                                     export DB_PASS=${DB_PASS} >> ~/.bashrc
-                                     export DB_USER=${DB_USER} >> ~/.bashrc
-                                     export Environment=ASPNETCORE_ENVIRONMENT=Production >> ~/.bashrc
-                                     source ~/.bashrc
-                                     cd /development/UI_MVC/
-                                     dotnet publish  UI_MVC.csproj -c Release -o /publish
-                                     
-                                     mkdir -p /var/www/phygital
-                                     chown -R www-data:www-data /var/www/phygital
-                                     cp -r /publish /var/www/phygital
-                                     
-                                    
-                                     cat <<EOF | sudo tee /etc/systemd/system/phygital.service > /dev/null
-                                     [Unit]
-                                     Description=.NET App
-                                     
-                                     [Service]
-                                     WorkingDirectory=/Application/$PROJECT_DIR
-                                     ExecStart=/usr/bin/dotnet /var/www/phygital/UI_MVC.dll
-                                     Restart=always
-                                     Type=idle
-                                     # Restart service after 10 seconds if it crashes
-                                     RestartSec=10
-                                     SyslogIdentifier=phygital
-                                     User=root
-                                     Environment=ASPNETCORE_ENVIRONMENT=Production
-                                     
-                                     [Install]
-                                     WantedBy=multi-user.target
-                                    EOF"+"
-                                     
-                                     mv phygital.service /etc/systemd/system/
-                                     systemctl daemon-reload
-                                     systemctl enable phygital.service
-                                     systemctl start phygital.service
+          --metadata="startup-script=
+          #!/bin/bash
+          sudo apt-get install -y git
+          wget https://packages.microsoft.com/config/debian/10/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
+          sudo dpkg -i packages-microsoft-prod.deb
+          rm packages-microsoft-prod.deb
+          sudo apt-get update -y
+          sudo apt-get install -y nodejs                             
+          sudo apt-get install -y npm
+          sudo apt-get install -y apt-transport-https              
+          sudo apt-get update -y
+          sudo apt-get install -y dotnet-runtime-7.0
+          sudo apt-get install -y dotnet-sdk-7.0 
+          echo 'export PATH=\$PATH:/usr/share/dotnet' >> ~/.bashrc
+          git clone ${gitlab_url}
+          cd /development/UI_MVC/
+          npm install npm@latest -g
+          cd /development/UI_MVC/ClientApp
+          echo 'npm install'
+          npm install
+          cd /development/UI_MVC/
+          npm install -D webpack-cli -g  
+          npm install webpack -g
+          npm i ts-loader --save-dev -g
+          npm i chart.js -g
+          npm i @microsoft/signalr -g
+          
+          export DOTNET_CLI_HOME=/
+          DB_DB=${DB_DB} >> /root/.bashrc
+          DB_HOST=${DB_HOST}  >> /root/.bashrc
+          DB_PASS=${DB_PASS} >> /root/.bashrc
+          DB_USER=${DB_USER} >> /root/.bashrc
+          cd /development/UI_MVC/
+          dotnet publish  UI_MVC.csproj -c Release -o /publish
+          
+          mkdir -p /var/www/phygital
+          chown -R www-data:www-data /var/www/phygital
+          cp -r /publish /var/www/phygital
+          
+        
+cat <<'END_OF_UNIT_FILE' | sudo tee /etc/systemd/system/phygital.service > /dev/null
+[Unit]
+Description=.NET App
+
+[Service]
+WorkingDirectory=/development/UI_MVC/
+ExecStart=/usr/bin/dotnet /var/www/phygital/publish/UI_MVC.dll
+Restart=always
+Type=idle
+# Restart service after 10 seconds if it crashes
+RestartSec=10
+SyslogIdentifier=phygital
+User=root
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
+Environment=DB_DB=${DB_DB}
+Environment=DB_HOST=${DB_HOST}
+Environment=DB_PASS=${DB_PASS}
+Environment=DB_USER=${DB_USER}
+[Install]
+WantedBy=multi-user.target
+END_OF_UNIT_FILE
+
+          systemctl daemon-reload
+          systemctl enable phygital.service
+          systemctl start phygital.service
                                      
                                       "
                                
@@ -166,7 +170,7 @@ function setup_infrastructure() {
     gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE\
       --max-num-replicas 5 \
       --target-cpu-utilization 0.60 \
-      --cool-down-period 300
+      --cool-down-period 450
     checkerror
     gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
     checkerror
