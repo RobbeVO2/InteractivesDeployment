@@ -5,9 +5,9 @@ YELLOW='\033[0;33m'
 CYAN='\033[0;36m'
 STANDARD_COLOR='\033[0m'
 echo -e "${CYAN}################################${STANDARD_COLOR}"
-echo -e "${CYAN}#|        Interactives         |${STANDARD_COLOR}"
-echo -e "${CYAN}#|        Start script         |${STANDARD_COLOR}"
-echo -e "${CYAN}#|           gcloud            |${STANDARD_COLOR}"
+echo -e "${CYAN}|         Interactives         |${STANDARD_COLOR}"
+echo -e "${CYAN}|         Start script         |${STANDARD_COLOR}"
+echo -e "${CYAN}|            gcloud            |${STANDARD_COLOR}"
 echo -e "${CYAN}################################${STANDARD_COLOR}"
 
 function checkerror() {
@@ -216,10 +216,10 @@ fi
     
 #    gcloud compute target-http-proxies create lb-proxy-http --url-map lb-map
     gcloud compute target-https-proxies create lb-proxy --url-map lb-map \
-    --ssl-certificates my-ssl-cert --ssl-policy=my-ssl-policy
+    --ssl-certificates $SSL_CERT_NAME --ssl-policy=$SSL_POLICY_NAME
     checkerror
     
-    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address lb-address
+    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address $LOADBALANCER_STATIC_ADDRESS_NAME
     checkerror
     
     gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'

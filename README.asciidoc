@@ -6,7 +6,7 @@ WARNING: This script is not yet ready for deployment. It is a work in progress.
 
 link:Start.sh[startup script] - this script will start the whole infrastructure
 
-NOTE: you will need to add your own dns record to the domain and make your own static ip for the loadbalancer and also an ssl certificate in gcloud for the loadbalancer's 
+WARNING: you will need to add your own dns record to the domain and make your own static ip for the loadbalancer and also an ssl certificate and ssl policy in gcloud for the loadbalancer's 
 
 == [black]#*Deployment Steps:*#
 .features
@@ -43,5 +43,8 @@ NOTE: you will need to add your own dns record to the domain and make your own s
 |DB_TYPE |"db_type" | google cloud sql type (POSTGRES_15)
 |DB_ENGINE_TYPE |"db_engine_type" | google cloud sql engine type (db-g1-small)
 |INSTANCE_GROUP_NAME |"instance_group_name" | /
+|SSL_CERT_NAME|"ssl_cert_name"| gcloud compute ssl-certificates create my-ssl-cert --domains "www.interactives.site" --global
+|SSL_POLICY_NAME|"my-ssl-policy"|gcloud compute ssl-policies create my-ssl-policy --profile MODERN --min-tls-version 1.0
+|LOADBALANCER_STATIC_ADDRESS_NAME|"static-ip-loadbalancer-name"| gcloud compute addresses create ADDRESS_NAME --global --ip-version IPV4
 |===
 
