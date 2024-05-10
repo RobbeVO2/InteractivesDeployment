@@ -18,18 +18,24 @@ function checkerror() {
 }
 function show_menu() {
     echo -e "${CYAN}---------Menu---------${STANDARD_COLOR}"
+    echo -e "${CYAN}------instances-------${STANDARD_COLOR}"
     echo -e "${CYAN}1. Setup infrastructure${STANDARD_COLOR}"
     echo -e "${CYAN}2. Delete infrastructure${STANDARD_COLOR}"
     echo -e "${CYAN}3. Delete infrastructure without db${STANDARD_COLOR}"
     echo -e "${CYAN}4. Update instances${STANDARD_COLOR}"
-    echo -e "${CYAN}5. Exit${STANDARD_COLOR}"
+    echo -e "${CYAN}-------database-------${STANDARD_COLOR}"
+    echo -e "${CYAN}5. Create backup${STANDARD_COLOR}"
+    echo -e "${CYAN}6. Restore backup${STANDARD_COLOR}"
+    echo -e "${CYAN}7. Exit${STANDARD_COLOR}"
     read -p "Enter your choice: " choice
     case $choice in
         1) setup_infrastructure;;
         2) delete_infrastructure;;
         3) delete_infrastructure --no-db;;
         4) Update_instances;;
-        5) exit 0;;
+        5) create_backup;;
+        6) restore_backup;;
+        7) exit 0;;
         *) echo -e "${RED}Invalid choice${STANDARD_COLOR}";;
     esac
 }
@@ -65,7 +71,7 @@ function checks() {
         gcloud projects add-iam-policy-binding "$( gcloud config list --format="value(core.project)")" \
             --member=user:"$( gcloud config list --format="value(core.account)")" \
             --role=roles/cloudsql.admin \
-            --quiet
+            --quiet >> /dev/null
 
         
 }
@@ -300,5 +306,33 @@ sleep 50
 gcloud compute instance-groups managed update-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE --mode=on
 show_menu
 }
+function create_backup() {
+source ./CONFIG.txt
+checks
+if(gcloud sql instances list --format="value(name)" | grep -q $DB_NAME); then
+  echo -e "${GREEN}Database exists starting backup${STANDARD_COLOR}"
+  current_datetime=$(date +"%d-%m-%Y_%H:%M")
+  gcloud sql backups create --instance=$DB_NAME --location=$REGION --description="Backup created on $current_datetime"
+  echo -e "${GREEN}Backup created${STANDARD_COLOR}"
+  else
+  echo -e "${RED}Database does not exist${STANDARD_COLOR}"
+fi
+show_menu    
+}
+function restore_backup() {
+  source ./CONFIG.txt
+  checks
+  echo -e "${CYAN}list of backups to restore from${STANDARD_COLOR}"
+  name=$(gcloud sql backups list --instance=$DB_NAME --format="value(id)")
+  time=$(gcloud sql backups list --instance=$DB_NAME --format="value(windowStartTime)")
+  
+  for (( i = 0; i < ${#name[@]}; i++ ))
+   do
+      echo -e "$i) ${GREEN}Backup name: ${name[i]} Time: ${time[i]}${STANDARD_COLOR}"
+  done
+  read -p "Enter your choice of which backup to restore: " number
+  gcloud sql backups restore "${name[$number]}" --restore-instance=$DB_NAME
+  show_menu
+  }
 show_menu
 
