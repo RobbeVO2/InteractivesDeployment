@@ -47,7 +47,14 @@ function checks() {
             echo  -e  " ${RED}gcloud sdk is not installed please install install it before running this script${STANDARD_COLOR}"
             exit 1
         fi
-        
+        if (gcloud services list --enabled | grep -q cloudresourcemanager)then
+            echo -e " ${GREEN}cloudresourcemanager.googleapis.com is enabled${STANDARD_COLOR}"
+        else
+            echo -e " ${RED}cloudresourcemanager.googleapis.com is not enabled${STANDARD_COLOR}"
+            echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+            gcloud services enable cloudresourcemanager.googleapis.com
+            echo -e "${GREEN}cloudresourcemanager.googleapis.com is enabled${STANDARD_COLOR}"
+        fi
         if(gcloud services list --enabled | grep -q sqladmin.googleapis.com); then
             echo -e " ${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
         else
@@ -65,6 +72,12 @@ function checks() {
             gcloud services enable compute.googleapis.com
             echo -e "${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
         fi
+        PROJECT_NUMBER=$(gcloud config get-value project)
+        SERVICE_ACCOUNT=$(gcloud iam service-accounts list --project="$PROJECT_NUMBER" --quiet | grep "Compute Engine" | cut -d ' ' -f 7) 2>&1
+        gcloud projects add-iam-policy-binding ${PROJECT_NUMBER} \
+                    --member=serviceAccount:$SERVICE_ACCOUNT \
+                    --role="roles/secretmanager.admin" --quiet >> /dev/null
+        
         
 #        gcloud projects get-iam-policy "$(gcloud config list --format="value(core.project)")" --flatten="bindings[].members" --format='table(bindings.role)' | grep -q roles/cloudsql.admin
         
@@ -106,85 +119,21 @@ function setup_infrastructure() {
     then
     gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
     fi
+  
+    echo "DB_HOST=$DB_HOST" > /tmp/env_vars.txt
+    echo "DB_USER=$DB_USER" >> /tmp/env_vars.txt
+    echo "DB_PASS=$DB_PASS" >> /tmp/env_vars.txt
+    echo "DB_DB=$DB_DB" >> /tmp/env_vars.txt
+    echo "gitlab_url=$gitlab_url" >> /tmp/env_vars.txt
+    
+    gcloud secrets create env_vars --data-file=/tmp/env_vars.txt
+    rm /tmp/env_vars.txt
     gcloud compute instance-templates create $TEMPLATE_NAME \
           --image-project=debian-cloud \
           --image-family=debian-12 \
           --machine-type=$MACHINE_TYPE \
-          --metadata="startup-script=
-          #!/bin/bash
-          if(find /publish/UI_MVC.dll); then
-          echo -e \"${GREEN}Application already exists${STANDARD_COLOR}\"
-          systemctl start phygital.service
-          exit 0
-          else
-          apt-get install -y git
-          wget https://packages.microsoft.com/config/debian/10/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
-          dpkg -i packages-microsoft-prod.deb
-          rm packages-microsoft-prod.deb
-           apt-get update -y
-           apt-get install -y nodejs                             
-           apt-get install -y npm
-           apt-get install -y apt-transport-https              
-           apt-get update -y
-           apt-get install -y dotnet-runtime-7.0
-           apt-get install -y dotnet-sdk-7.0 
-          echo 'export PATH=\$PATH:/usr/share/dotnet' >> ~/.bashrc
-          useradd -m phygital
-          echo ${gitlab_url}
-          git clone ${gitlab_url}
-          cd /development/UI_MVC/
-          npm install npm@latest -g
-          cd /development/UI_MVC/ClientApp
-          echo 'npm install'
-          npm install
-          cd /development/UI_MVC/
-          npm install -D webpack-cli -g  
-          npm install webpack -g
-          npm i ts-loader --save-dev -g
-          npm i chart.js -g
-          npm i @microsoft/signalr -g
-          
-          export DOTNET_CLI_HOME=/
-          DB_DB=${DB_DB} >> /root/.bashrc
-          DB_HOST=${DB_HOST}  >> /root/.bashrc
-          DB_PASS=${DB_PASS} >> /root/.bashrc
-          DB_USER=${DB_USER} >> /root/.bashrc
-          cd /development/UI_MVC/
-          dotnet publish  UI_MVC.csproj -c Release -o /publish
-          
-          mkdir -p /var/www/phygital
-          chown -R www-data:www-data /var/www/phygital
-          cp -r /publish /var/www/phygital
-          
-        
-cat <<'END_OF_UNIT_FILE' | sudo tee /etc/systemd/system/phygital.service > /dev/null
-[Unit]
-Description=.NET App
-
-[Service]
-WorkingDirectory=/development/UI_MVC/
-ExecStart=/usr/bin/dotnet /var/www/phygital/publish/UI_MVC.dll
-Restart=always
-Type=idle
-# Restart service after 10 seconds if it crashes
-RestartSec=10
-SyslogIdentifier=phygital
-User=phygital
-Environment=ASPNETCORE_ENVIRONMENT=Production
-Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
-Environment=DB_DB=${DB_DB}
-Environment=DB_HOST=${DB_HOST}
-Environment=DB_PASS=${DB_PASS}
-Environment=DB_USER=${DB_USER}
-[Install]
-WantedBy=multi-user.target
-END_OF_UNIT_FILE
-
-          systemctl daemon-reload
-          systemctl enable phygital.service
-          systemctl start phygital.service
-fi                                     
-                                      "
+          --scopes="https://www.googleapis.com/auth/cloud-platform" \
+          --metadata-from-file="startup-script=./StartEngine.sh"
                                
     gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
     checkerror
@@ -236,6 +185,7 @@ fi
 function delete_infrastructure() {
   countErros=0
   checks
+  gcloud secrets delete env_vars --quiet &> /dev/null
   source ./CONFIG.txt
     echo -e "${CYAN}-----Deleting the deployment-----${STANDARD_COLOR}"
     if [[ $* == *--no-db* ]]
