@@ -113,17 +113,19 @@ function setup_infrastructure() {
         gcloud sql instances create "$DB_NAME" --database-version="$DB_TYPE" --tier="$DB_ENGINE_TYPE" --region="$REGION" --root-password="$DB_PASS" --authorized-networks="0.0.0.0/0"
     fi
      
-    
+    gcloud redis instances create $REDIS_NAME --tier=basic --size=1 --region=$REGION --redis-version=redis_7_0 --network="$(gcloud compute networks list --uri | grep -oP '(?<=/compute/v1/).+')" --zone=$ZONE --connect-mode=DIRECT_PEERING --display-name=$REDIS_NAME
     DB_HOST=\"$(gcloud sql instances describe $DB_NAME --format="value(ipAddresses.ipAddress)" | cut -d ';' -f 1)\"
+    REDISCONNECT="$(gcloud redis instances describe $REDIS_NAME --region=$REGION --format="value(host)")":"$(gcloud redis instances describe $REDIS_NAME --region=$REGION --format="value(port)")"
     if(gcloud compute instance-templates list --format="value(name)" | grep -q $TEMPLATE_NAME)
     then
     gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
     fi
-  
+    
     echo "DB_HOST=$DB_HOST" > /tmp/env_vars.txt
     echo "DB_USER=$DB_USER" >> /tmp/env_vars.txt
     echo "DB_PASS=$DB_PASS" >> /tmp/env_vars.txt
     echo "DB_DB=$DB_DB" >> /tmp/env_vars.txt
+    echo "REDISCONNECT=$REDISCONNECT" >> /tmp/env_vars.txt
     echo "gitlab_url=$gitlab_url" >> /tmp/env_vars.txt
     
     gcloud secrets create env_vars --data-file=/tmp/env_vars.txt
@@ -153,10 +155,10 @@ function setup_infrastructure() {
     gcloud compute instance-groups set-named-ports $INSTANCE_GROUP_NAME --named-ports=http:5000 --zone=$ZONE 
     checkerror
     
-    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP --session-affinity=GENERATED_COOKIE --global
+    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP  --global
     checkerror
     
-    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE
+    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE --timeout=1800
     checkerror
     
 #    gcloud compute ssl-certificates create my-ssl-cert --domains "www.interactives.site" --global 
@@ -193,7 +195,7 @@ function delete_infrastructure() {
         echo -e "${YELLOW}Skipping the database deletion${STANDARD_COLOR}"
     else
     echo -e "${YELLOW}Deleting the database${STANDARD_COLOR}"
-    
+    gcloud redis instances delete $REDIS_NAME --region=$REGION --quiet &> /dev/null
     gcloud sql instances delete $DB_NAME  --quiet &> /dev/null
     checkerror
     fi
@@ -250,10 +252,11 @@ function Update_instances() {
 for instances in "${array[@]}"
 do
   echo -e "${CYAN}Updating: $instances${STANDARD_COLOR}"
-gcloud compute ssh $instances --zone $ZONE --command "sudo systemctl stop phygital && sudo rm -rf /development && sudo rm -rf /var/www/phygital  && cd / && sudo git clone $gitlab_url && cd /development/UI_MVC/ClientApp && sudo npm i && cd ../ && sudo dotnet publish UI_MVC.csproj -c Release -o /publish && cd /var/www/&& sudo mkdir phygital && sudo cp -r /publish /var/www/phygital/publish && sudo systemctl start phygital"
+gcloud compute ssh $instances --zone $ZONE --command "sudo systemctl stop phygital && sudo systemctl disable phygital && sudo rm -rf /development && sudo rm -rf /var/www/phygital  && cd / && sudo git clone -b redisServer $gitlab_url && cd /development/UI_MVC/ClientApp && sudo npm i && cd ../ && sudo dotnet publish UI_MVC.csproj -c Release -o /publish && cd /var/www/&& sudo mkdir phygital && sudo cp -r /publish /var/www/phygital/publish && sudo systemctl enable phygital && sudo systemctl start phygital"
 done
 sleep 50
 gcloud compute instance-groups managed update-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE --mode=on
+ntfy send -m "Instances updated" robskigcloud
 show_menu
 }
 function create_backup() {
