@@ -73,7 +73,7 @@ function checks() {
             echo -e "${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
         fi
         PROJECT_NUMBER=$(gcloud config get-value project)
-        SERVICE_ACCOUNT=$(gcloud iam service-accounts list --project="$PROJECT_NUMBER" --quiet | grep "Compute Engine" | cut -d ' ' -f 7) 2>&1
+        SERVICE_ACCOUNT=$(gcloud iam service-accounts list --project="$PROJECT_NUMBER" --quiet | grep "Compute Engine" | cut -d ' ' -f 7) 
         gcloud projects add-iam-policy-binding ${PROJECT_NUMBER} \
                     --member=serviceAccount:$SERVICE_ACCOUNT \
                     --role="roles/secretmanager.admin" --quiet >> /dev/null
@@ -118,9 +118,25 @@ function setup_infrastructure() {
     REDISCONNECT="$(gcloud redis instances describe $REDIS_NAME --region=$REGION --format="value(host)")":"$(gcloud redis instances describe $REDIS_NAME --region=$REGION --format="value(port)")"
     if(gcloud compute instance-templates list --format="value(name)" | grep -q $TEMPLATE_NAME)
     then
-    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet
+    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet 
     fi
+    # create service account
+    gcloud iam service-accounts create $SERVICE_ACCOUNT_BUCKET_NAME \
+    --display-name="${SERVICE_ACCOUNT_BUCKET_NAME}" &> /dev/null
+    gcloud projects add-iam-policy-binding $PROJECT_ID \
+    --member="serviceAccount:${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --role="roles/storage.admin" &> /dev/null
     
+    gcloud storage buckets create gs://${BUCKET_NAME} --no-public-access-prevention --location="$REGION" --storage-class=STANDARD &> /dev/null
+        gcloud storage buckets add-iam-policy-binding gs://${BUCKET_NAME} --member=allUsers --role=roles/storage.objectViewer --quiet &> /dev/null
+            gcloud storage buckets update --clear-soft-delete gs://${BUCKET_NAME} --quiet &> /dev/null
+
+    gcloud iam service-accounts keys create ./KEY.JSON \
+        --iam-account="${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
+        --quiet &> /dev/null
+    gcloud secrets delete service-account-key --quiet &> /dev/null
+    gcloud secrets delete env_vars --quiet &> /dev/null
+    gcloud secrets create service-account-key --data-file=./KEY.JSON --quiet &> /dev/null
     echo "DB_HOST=$DB_HOST" > /tmp/env_vars.txt
     echo "DB_USER=$DB_USER" >> /tmp/env_vars.txt
     echo "DB_PASS=$DB_PASS" >> /tmp/env_vars.txt
@@ -128,7 +144,7 @@ function setup_infrastructure() {
     echo "REDISCONNECT=$REDISCONNECT" >> /tmp/env_vars.txt
     echo "gitlab_url=$gitlab_url" >> /tmp/env_vars.txt
     
-    gcloud secrets create env_vars --data-file=/tmp/env_vars.txt
+    gcloud secrets create env_vars --data-file=/tmp/env_vars.txt &> /dev/null
     rm /tmp/env_vars.txt
     gcloud compute instance-templates create $TEMPLATE_NAME \
           --image-project=debian-cloud \
@@ -140,25 +156,27 @@ function setup_infrastructure() {
     gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
     checkerror
     
-    gcloud compute firewall-rules create allowhttps --action=ALLOW --rules=tcp:443,tcp:80,tcp:5000 --source-ranges=0.0.0.0/0
+    gcloud compute firewall-rules create allowhttps --action=ALLOW --rules=tcp:443,tcp:80,tcp:5000 --source-ranges=0.0.0.0/0 
     checkerror
     
-    gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE\
+    gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME \
+      --zone=$ZONE \
       --max-num-replicas 5 \
       --target-cpu-utilization 0.80 \
-      --cool-down-period 450
+      --cool-down-period 450 
+      
     checkerror
     
-    gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000
+    gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000 
     checkerror
     
     gcloud compute instance-groups set-named-ports $INSTANCE_GROUP_NAME --named-ports=http:5000 --zone=$ZONE 
     checkerror
     
-    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP  --global
+    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP  --session-affinity=GENERATED_COOKIE --global 
     checkerror
     
-    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE --timeout=1800
+    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE  --quiet
     checkerror
     
 #    gcloud compute ssl-certificates create my-ssl-cert --domains "www.interactives.site" --global 
@@ -167,10 +185,10 @@ function setup_infrastructure() {
     
 #    gcloud compute target-http-proxies create lb-proxy-http --url-map lb-map
     gcloud compute target-https-proxies create lb-proxy --url-map lb-map \
-    --ssl-certificates $SSL_CERT_NAME --ssl-policy=$SSL_POLICY_NAME
+    --ssl-certificates $SSL_CERT_NAME --ssl-policy=$SSL_POLICY_NAME 
     checkerror
     
-    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address $LOADBALANCER_STATIC_ADDRESS_NAME
+    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address $LOADBALANCER_STATIC_ADDRESS_NAME 
     checkerror
     
     gcloud compute forwarding-rules describe lb-frontend --global --format 'value(IPAddress)'
@@ -199,7 +217,12 @@ function delete_infrastructure() {
     gcloud sql instances delete $DB_NAME  --quiet &> /dev/null
     checkerror
     fi
-    
+    #delete the bucket
+    gcloud storage buckets delete gs://${BUCKET_NAME} --quiet &> /dev/null
+    #delete the service account
+    gcloud iam service-accounts delete "${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" --quiet &> /dev/null
+    gcloud secrets delete service-account-key --quiet &> /dev/null
+    gcloud secrets delete env_vars --quiet &> /dev/null
     echo -e "${YELLOW}Deleting lb frontend${STANDARD_COLOR}"
     gcloud compute forwarding-rules delete lb-frontend --global --quiet &> /dev/null
     checkerror
@@ -254,7 +277,7 @@ do
   echo -e "${CYAN}Updating: $instances${STANDARD_COLOR}"
 gcloud compute ssh $instances --zone $ZONE --command "sudo systemctl stop phygital && sudo systemctl disable phygital && sudo rm -rf /development && sudo rm -rf /var/www/phygital  && cd / && sudo git clone -b redisServer $gitlab_url && cd /development/UI_MVC/ClientApp && sudo npm i && cd ../ && sudo dotnet publish UI_MVC.csproj -c Release -o /publish && cd /var/www/&& sudo mkdir phygital && sudo cp -r /publish /var/www/phygital/publish && sudo systemctl enable phygital && sudo systemctl start phygital"
 done
-sleep 50
+sleep 120
 gcloud compute instance-groups managed update-autoscaling $INSTANCE_GROUP_NAME --zone=$ZONE --mode=on
 ntfy send -m "Instances updated" robskigcloud
 show_menu
