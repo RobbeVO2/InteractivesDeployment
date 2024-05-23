@@ -26,12 +26,13 @@ WARNING: you will need to add your own dns record to the domain and make your ow
 == the config file should look like this(variable=value) ==
 |===
 |variable |value | comment
-|PROJECT_ID |"project_ID" | not used yet
+|PROJECT_ID |"project_ID" | use your project 
 |BILLING_ACCOUNT |"billing_account" | not used yet
 |REGION |"region" | /
 |ZONE |"zone" | /
 |STARTUP_SCRIPT |"path to startup script" | not used yet
 |GITLAB_URL|"gitlab url"| /
+|GITLAB_BRANCH|"main"| /
 |GITLAB_USERNAME |"gitlab_username" | /
 |GITLAB_TOKEN |"gitlab_token" | /
 |TEMPLATE_NAME |"template_name" | /
@@ -46,5 +47,8 @@ WARNING: you will need to add your own dns record to the domain and make your ow
 |SSL_CERT_NAME|"ssl_cert_name"| gcloud compute ssl-certificates create my-ssl-cert --domains "www.interactives.site" --global
 |SSL_POLICY_NAME|"my-ssl-policy"|gcloud compute ssl-policies create my-ssl-policy --profile MODERN --min-tls-version 1.0
 |LOADBALANCER_STATIC_ADDRESS_NAME|"static-ip-loadbalancer-name"| gcloud compute addresses create ADDRESS_NAME --global --ip-version IPV4
+|REDIS_NAME|"redis-interactives"| just visual
+|SERVICE_ACCOUNT_BUCKET_NAME|"interactives-sa-bucket"| just a name
+|BUCKET_NAME|"interactives-bucket"| just a name 
 |===
 

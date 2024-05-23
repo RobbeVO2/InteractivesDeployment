@@ -9,7 +9,39 @@ echo -e "${CYAN}|         Interactives         |${STANDARD_COLOR}"
 echo -e "${CYAN}|         Start script         |${STANDARD_COLOR}"
 echo -e "${CYAN}|            gcloud            |${STANDARD_COLOR}"
 echo -e "${CYAN}################################${STANDARD_COLOR}"
-
+if (find ./CONFIG.txt &> /dev/null); then
+    echo -e "${GREEN}CONFIG.txt found${STANDARD_COLOR}"
+    
+else
+    echo -e "${RED}CONFIG.txt not found${STANDARD_COLOR}"
+    choice=0 
+    while ( [ $choice -ne 1 ] && [ $choice -ne 2 ] ) do
+    echo -e "${YELLOW}do you want to create a config file  press 1 or do you want to use your own file name press 2 ${STANDARD_COLOR}"
+    read -p "Enter your choice: " choice
+    if [ $choice -eq 2 ]; then
+        read -p "Enter the file path: " filename
+        if (find $filename); then
+            echo -e "${GREEN}File found${STANDARD_COLOR}"
+           
+        else
+            echo -e "${RED}File not found${STANDARD_COLOR}"
+            exit 1
+        fi
+    elif [ $choice -eq 1 ]; then
+        echo -e "${YELLOW}Creating CONFIG.txt${STANDARD_COLOR}"
+            
+            cp ./CONFIGTemplate.txt ./CONFIG.txt
+            echo -e "${YELLOW}now fill in the config file (see gitlab for help on filling in the right info) ${STANDARD_COLOR}"
+            
+    else  
+        echo -e "${RED}Invalid choice${STANDARD_COLOR}"
+    
+    fi
+    
+done
+    
+    
+fi
 function checkError() {
   # check if the last command was successful or not and increment the countErros variable if it was not successful (for notification)
     if [ $? -ne 0 ]; then
@@ -43,6 +75,9 @@ function show_menu() { # Show the menu
 }
 
 function checks() {
+  
+    source ./CONFIG.txt # source the config file
+    echo -e "${YELLOW}-------running checks-------${STANDARD_COLOR}" 
      if (find gcloud --version >> /dev/null); then 
        # check if gcloud is installed
             echo -e " ${GREEN}gcloud is installed${STANDARD_COLOR}"
@@ -50,40 +85,126 @@ function checks() {
             echo  -e  " ${RED}gcloud sdk is not installed please install install it before running this script${STANDARD_COLOR}"
             exit 1
         fi
-        if (gcloud services list --enabled | grep -q cloudresourcemanager)then
-          # check if cloudresourcemanager is enabled
-            echo -e " ${GREEN}cloudresourcemanager.googleapis.com is enabled${STANDARD_COLOR}"
+        # check if the Billing account is set
+                if [ -z "$(gcloud beta billing projects describe $PROJECT_ID --format="value(billingAccountName)")" ] ;then 
+                  # check if the billing account is set
+                    echo -e " ${RED}billing account is not set setting it via config file${STANDARD_COLOR}"
+                    gcloud beta billing projects link $PROJECT_ID --billing-account=$BILLING_ACCOUNT
+                else
+                    echo  -e  " ${GREEN}billing account is set ${STANDARD_COLOR}"
+                fi
+        
+        if (gcloud services list --enabled | grep -q secretmanager)then
+                  # check if secretmanager is enabled
+                    echo -e " ${GREEN}secretmanager.googleapis.com is enabled${STANDARD_COLOR}"
+                else
+                    echo -e " ${RED}secretmanager.googleapis.com is not enabled${STANDARD_COLOR}"
+                    echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+                    gcloud services enable secretmanager.googleapis.com --quiet
+                    echo -e "${GREEN}secretmanager.googleapis.com is enabled${STANDARD_COLOR}"
+                fi
+                if (gcloud services list --enabled | grep -q cloudresourcemanager)then
+                  # check if cloudresourcemanager is enabled
+                    echo -e " ${GREEN}cloudresourcemanager.googleapis.com is enabled${STANDARD_COLOR}"
+                else
+                    echo -e " ${RED}cloudresourcemanager.googleapis.com is not enabled${STANDARD_COLOR}"
+                    echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+                    gcloud services enable cloudresourcemanager.googleapis.com --quiet
+                    echo -e "${GREEN}cloudresourcemanager.googleapis.com is enabled${STANDARD_COLOR}"
+                fi
+                if(gcloud services list --enabled | grep -q sqladmin.googleapis.com); then
+                  # check if sqladmin is enabled
+                    echo -e " ${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
+                else
+                    echo -e " ${RED}sqladmin.googleapis.com is not enabled${STANDARD_COLOR}"
+                    echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+                    gcloud services enable sqladmin.googleapis.com --quiet
+                    echo -e "${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
+                fi
+                
+                if(gcloud services list --enabled | grep -q compute.googleapis.com); then
+                  # check if compute is enabled
+                    echo -e " ${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
+                else
+                    echo -e " ${RED}compute.googleapis.com is not enabled${STANDARD_COLOR}"
+                    echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+                    gcloud services enable compute.googleapis.com --quiet
+                    echo -e "${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
+                fi
+                
+                
+                if (gcloud services list --enabled | grep -q redis.googleapis.com); then
+                  # check if redis is enabled
+                    echo -e " ${GREEN}redis.googleapis.com is enabled${STANDARD_COLOR}"
+                else
+                    echo -e " ${RED}redis.googleapis.com is not enabled${STANDARD_COLOR}"
+                    echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
+                    gcloud services enable redis.googleapis.com --quiet
+                    echo -e "${GREEN}redis.googleapis.com is enabled${STANDARD_COLOR}"
+                fi
+                
+               
+
+      
+        
+        # check if the ssl static ip for the loadbalancer exists
+                if (gcloud compute addresses list --format="value(Name)" | grep -q $LOADBALANCER_STATIC_ADDRESS_NAME ); then
+                  echo -e " ${GREEN}loadbalancer static address exists${STANDARD_COLOR}"
+                  else 
+                  echo -e " ${RED}loadbalancer static address does not exist${STANDARD_COLOR}"
+                  read -p "do you want to create a loadbalancer static address? (y/n): " choice
+                  if [ $choice == "y" ]; then
+                    gcloud compute addresses create $LOADBALANCER_STATIC_ADDRESS_NAME --global
+                    echo -e "${GREEN}loadbalancer static address created${STANDARD_COLOR}"
+                    echo -e "${YELLOW}now put this $(gcloud compute addresses list --format="value(address)") ip into your dns and wait a couple minutes ${STANDARD_COLOR}"
+                    exit 1
+                  else
+                    echo -e "${RED}create a loadbalancer static address and enter the gcloud name in the config file and rerun the program${STANDARD_COLOR}"
+                    exit 1
+                  fi
+                fi
+        
+        
+        # check if the ssl certificate exists
+        if (gcloud compute ssl-certificates list --format="value(Name)" | grep -q $SSL_CERT_NAME ) ;then
+          echo -e " ${GREEN}ssl certificate exists${STANDARD_COLOR}"
         else
-            echo -e " ${RED}cloudresourcemanager.googleapis.com is not enabled${STANDARD_COLOR}"
-            echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
-            gcloud services enable cloudresourcemanager.googleapis.com
-            echo -e "${GREEN}cloudresourcemanager.googleapis.com is enabled${STANDARD_COLOR}"
-        fi
-        if(gcloud services list --enabled | grep -q sqladmin.googleapis.com); then
-          # check if sqladmin is enabled
-            echo -e " ${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
-        else
-            echo -e " ${RED}sqladmin.googleapis.com is not enabled${STANDARD_COLOR}"
-            echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
-            gcloud services enable sqladmin.googleapis.com
-            echo -e "${GREEN}sqladmin.googleapis.com is enabled${STANDARD_COLOR}"
+          echo -e " ${RED}ssl certificate does not exist${STANDARD_COLOR}"
+          read -p "do you want to create a ssl certificate? (y/n): " choice
+          if [ $choice == "y" ]; then
+            gcloud compute ssl-certificates create $SSL_CERT_NAME --domains $DOMAIN_NAME
+            echo -e "${GREEN}ssl certificate created${STANDARD_COLOR}"
+          else
+            echo -e "${RED}create an ssl certificate and enter the gcloud name in the config file and rerun the program${STANDARD_COLOR}"
+            exit 1
+          fi
         fi
         
-        if(gcloud services list --enabled | grep -q compute.googleapis.com); then
-          # check if compute is enabled
-            echo -e " ${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
+        if (gcloud compute ssl-policies list --format="value(name)" | grep -q $SSL_POLICY_NAME); then
+          # check if the ssl policy exists
+            echo -e " ${GREEN}ssl policy exists${STANDARD_COLOR}"
         else
-            echo  -e  " ${RED}compute.googleapis.com is not enabled${STANDARD_COLOR}"
-            echo -e echo -e "${YELLOW}enabeling${STANDARD_COLOR}"
-            gcloud services enable compute.googleapis.com
-            echo -e "${GREEN}compute.googleapis.com is enabled${STANDARD_COLOR}"
+          echo -e " ${RED}ssl policy does not exist${STANDARD_COLOR}"
+          read -p "do you want to create a ssl policy? (y/n): " choice
+          if [ $choice == "y" ]; then
+            gcloud compute ssl-policies create $SSL_POLICY_NAME --profile=MODERN
+            echo -e "${GREEN}ssl policy created${STANDARD_COLOR}"
+          else
+            echo -e "${RED}create an ssl policy and enter the gcloud name in the config file and rerun the program${STANDARD_COLOR}"
+            exit 1
+          fi
         fi
-        PROJECT_NUMBER=$(gcloud config get-value project)
-        SERVICE_ACCOUNT=$(gcloud iam service-accounts list --project="$PROJECT_NUMBER" --quiet | grep "Compute Engine" | cut -d ' ' -f 7) 
-        gcloud projects add-iam-policy-binding ${PROJECT_NUMBER} \
+        
+         echo -e "${YELLOW}-------concluding checks-------${STANDARD_COLOR}" 
+        
+        echo -e "${YELLOW}-------checking permissions-------${STANDARD_COLOR}"
+        
+        echo -e "${YELLOW}checking if the compute engine service account has the right permissions${STANDARD_COLOR}"
+        SERVICE_ACCOUNT=$(gcloud iam service-accounts list --project="$PROJECT_ID" --quiet | grep "Compute Engine" | cut -d ' ' -f 7) 
+        gcloud projects add-iam-policy-binding ${PROJECT_ID} \
                     --member=serviceAccount:$SERVICE_ACCOUNT \
-                    --role="roles/secretmanager.admin" --quiet >> /dev/null
-        
+                    --role="roles/secretmanager.admin" --quiet &> /dev/null
+      
         
 #        gcloud projects get-iam-policy "$(gcloud config list --format="value(core.project)")" --flatten="bindings[].members" --format='table(bindings.role)' | grep -q roles/cloudsql.admin
         # check if the user has the cloudsql.admin role
@@ -92,7 +213,7 @@ function checks() {
             --role=roles/cloudsql.admin \
             --quiet &> /dev/null
 
-        
+        echo -e "${GREEN}-------permissions checked and added-------${STANDARD_COLOR}"
 }
 
 function setup_infrastructure() {
@@ -101,7 +222,7 @@ function setup_infrastructure() {
     after_https=$(echo $GITLAB_URL| grep -oP '(?<=https://).*')
     gitlab_url="https://${GITLAB_USERNAME}:${GITLAB_TOKEN}@${after_https}"
     #reformat the gitlab url
-    echo -e "${YELLOW}run checks${STANDARD_COLOR}" 
+    
     checks
     echo -e "${CYAN}-----Starting the deployment-----${STANDARD_COLOR}"
     echo -e "${YELLOW}gcloud project configured?${STANDARD_COLOR}"
@@ -159,6 +280,7 @@ function setup_infrastructure() {
     
     # create the env_vars secret
     echo "DB_HOST=$DB_HOST" > /tmp/env_vars.txt
+    echo "GITLAB_BRANCH=$GITLAB_BRANCH" >> /tmp/env_vars.txt
     echo "DB_USER=$DB_USER" >> /tmp/env_vars.txt
     echo "DB_PASS=$DB_PASS" >> /tmp/env_vars.txt
     echo "DB_DB=$DB_DB" >> /tmp/env_vars.txt
@@ -338,7 +460,7 @@ for instances in "${array[@]}"
 do
   echo -e "${CYAN}Updating: $instances${STANDARD_COLOR}"
 #update the current instance
-gcloud compute ssh $instances --zone $ZONE --command "sudo systemctl stop phygital && sudo systemctl disable phygital && sudo rm -rf /development && sudo rm -rf /var/www/phygital  && cd / && sudo git clone -b redisServer $gitlab_url && cd /development/UI_MVC/ClientApp && sudo npm i && cd ../ && sudo dotnet publish UI_MVC.csproj -c Release -o /publish && cd /var/www/&& sudo mkdir phygital && sudo cp -r /publish /var/www/phygital/publish && sudo systemctl enable phygital && sudo systemctl start phygital"
+gcloud compute ssh $instances --zone $ZONE --command "sudo systemctl stop phygital && sudo systemctl disable phygital && sudo rm -rf /development && sudo rm -rf /var/www/phygital  && cd / && sudo git clone -b $GITLAB_BRANCH $gitlab_url && cd /development/UI_MVC/ClientApp && sudo npm i && cd ../ && sudo dotnet publish UI_MVC.csproj -c Release -o /publish && cd /var/www/&& sudo mkdir phygital && sudo cp -r /publish /var/www/phygital/publish && sudo systemctl enable phygital && sudo systemctl start phygital"
 done
 # wait to start the autoscaling
 sleep 120

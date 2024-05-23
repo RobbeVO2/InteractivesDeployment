@@ -21,7 +21,7 @@ rm packages-microsoft-prod.deb
 echo 'export PATH=\$PATH:/usr/share/dotnet' >> ~/.bashrc
 useradd -m phygital
 echo $gitlab_url
-git clone -b redisServer $gitlab_url
+git clone -b $GITLAB_BRANCH $gitlab_url
 cd /development/UI_MVC/
 npm install npm@latest -g
 cd /development/UI_MVC/ClientApp
