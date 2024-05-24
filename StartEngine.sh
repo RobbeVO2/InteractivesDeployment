@@ -34,6 +34,7 @@ npm i ts-loader --save-dev -g
 npm i chart.js -g
 npm install chartjs-plugin-datalabels -g
 npm i @microsoft/signalr -g
+npm install @google/generative-ai -g
 
 export DOTNET_CLI_HOME=/
 DB_DB=$DB_DB >> /root/.bashrc
@@ -63,6 +64,8 @@ User=phygital
 Environment=ASPNETCORE_ENVIRONMENT=Production
 Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
 EnvironmentFile=/env_vars
+Environment=GOOGLE_APPLICATION_CREDENTIALS=/key.json
+
 [Install]
 WantedBy=multi-user.target
 END_OF_UNIT_FILE

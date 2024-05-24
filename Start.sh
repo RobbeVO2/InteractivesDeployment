@@ -284,6 +284,8 @@ function setup_infrastructure() {
     echo "DB_USER=$DB_USER" >> /tmp/env_vars.txt
     echo "DB_PASS=$DB_PASS" >> /tmp/env_vars.txt
     echo "DB_DB=$DB_DB" >> /tmp/env_vars.txt
+    echo "bucket_name=$BUCKET_NAME" >> /tmp/env_vars.txt
+    echo "project_id=$PROJECT_ID" >> /tmp/env_vars.txt
     echo "REDISCONNECT=$REDISCONNECT" >> /tmp/env_vars.txt
     echo "gitlab_url=$gitlab_url" >> /tmp/env_vars.txt
     gcloud secrets create env_vars --data-file=/tmp/env_vars.txt &> /dev/null
