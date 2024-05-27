@@ -1,6 +1,8 @@
 #!/bin/bash
 gcloud secrets versions access 1 --secret="env_vars" > /env_vars
 gcloud secrets versions access 1 --secret="service-account-key" > /key.json
+curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
+bash add-google-cloud-ops-agent-repo.sh --also-install
 source /env_vars
 if(find /publish/UI_MVC.dll); then
 echo Application already exists \"

@@ -1,47 +1,4 @@
 #!/bin/bash
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[0;33m'
-CYAN='\033[0;36m'
-STANDARD_COLOR='\033[0m'
-echo -e "${CYAN}################################${STANDARD_COLOR}"
-echo -e "${CYAN}|         Interactives         |${STANDARD_COLOR}"
-echo -e "${CYAN}|         Start script         |${STANDARD_COLOR}"
-echo -e "${CYAN}|            gcloud            |${STANDARD_COLOR}"
-echo -e "${CYAN}################################${STANDARD_COLOR}"
-if (find ./CONFIG.txt &> /dev/null); then
-    echo -e "${GREEN}CONFIG.txt found${STANDARD_COLOR}"
-    
-else
-    echo -e "${RED}CONFIG.txt not found${STANDARD_COLOR}"
-    choice=0 
-    while ( [ $choice -ne 1 ] && [ $choice -ne 2 ] ) do
-    echo -e "${YELLOW}do you want to create a config file  press 1 or do you want to use your own file name press 2 ${STANDARD_COLOR}"
-    read -p "Enter your choice: " choice
-    if [ $choice -eq 2 ]; then
-        read -p "Enter the file path: " filename
-        if (find $filename); then
-            echo -e "${GREEN}File found${STANDARD_COLOR}"
-           
-        else
-            echo -e "${RED}File not found${STANDARD_COLOR}"
-            exit 1
-        fi
-    elif [ $choice -eq 1 ]; then
-        echo -e "${YELLOW}Creating CONFIG.txt${STANDARD_COLOR}"
-            
-            cp ./CONFIGTemplate.txt ./CONFIG.txt
-            echo -e "${YELLOW}now fill in the config file (see gitlab for help on filling in the right info) ${STANDARD_COLOR}"
-            
-    else  
-        echo -e "${RED}Invalid choice${STANDARD_COLOR}"
-    
-    fi
-    
-done
-    
-    
-fi
 function checkError() {
   # check if the last command was successful or not and increment the countErros variable if it was not successful (for notification)
     if [ $? -ne 0 ]; then
@@ -60,7 +17,9 @@ function show_menu() { # Show the menu
     echo -e "${CYAN}-------database-------${STANDARD_COLOR}"
     echo -e "${CYAN}5. Create backup${STANDARD_COLOR}"
     echo -e "${CYAN}6. Restore backup${STANDARD_COLOR}"
-    echo -e "${CYAN}7. Exit${STANDARD_COLOR}"
+    echo -e "${CYAN}--------CONFIG--------${STANDARD_COLOR}"
+    echo -e "${CYAN}7. Edit config file${STANDARD_COLOR}"
+    echo -e "${CYAN}8. Exit${STANDARD_COLOR}"
     read -p "Enter your choice: " choice
     case $choice in
         1) setup_infrastructure;;
@@ -69,14 +28,30 @@ function show_menu() { # Show the menu
         4) Update_instances;;
         5) create_backup;;
         6) restore_backup;;
-        7) exit 0;;
-        *) echo -e "${RED}Invalid choice${STANDARD_COLOR}";;
+        7) edit_config;;
+        8) exit 0;;
+        
+        *) echo -e "${RED}Invalid choice${STANDARD_COLOR}" && show_menu;;
     esac
 }
 
+function edit_config() {
+  #edit the config file
+  editor=""
+  echo -e "${CYAN}-------Editing the config file-------${STANDARD_COLOR}"
+  while ( ! which $editor) do  
+  read -p "choose your favorite editor: " editor
+  if ( ! which $editor) then
+    echo -e "${RED}editor not found${STANDARD_COLOR}"
+  fi
+  done
+  $editor $filename
+  echo -e "${GREEN}config file edited${STANDARD_COLOR}"
+  show_menu
+}
 function checks() {
   
-    source ./CONFIG.txt # source the config file
+    source $filename # source the config file
     echo -e "${YELLOW}-------running checks-------${STANDARD_COLOR}" 
      if (find gcloud --version >> /dev/null); then 
        # check if gcloud is installed
@@ -218,7 +193,7 @@ function checks() {
 
 function setup_infrastructure() {
     countErros=0
-    source ./CONFIG.txt # source the config file (for the variables)
+    source $filename # source the config file (for the variables)
     after_https=$(echo $GITLAB_URL| grep -oP '(?<=https://).*')
     gitlab_url="https://${GITLAB_USERNAME}:${GITLAB_TOKEN}@${after_https}"
     #reformat the gitlab url
@@ -245,8 +220,14 @@ function setup_infrastructure() {
     fi
     
      #TODO add check for redis
-    gcloud redis instances create $REDIS_NAME --tier=basic --size=1 --region=$REGION --redis-version=redis_7_0 --network="$(gcloud compute networks list --uri | grep -oP '(?<=/compute/v1/).+')" --zone=$ZONE --connect-mode=DIRECT_PEERING --display-name=$REDIS_NAME
-    
+    echo -e "${CYAN}Creating the redis instance${STANDARD_COLOR}"
+    if(gcloud redis instances list --region=$REGION --format="value(name)" | grep -q $REDIS_NAME); then
+      #check if redis exists
+        echo -e "${YELLOW}Redis instance already exists${STANDARD_COLOR}"
+    else
+        echo -e "${YELLOW}Creating redis instance${STANDARD_COLOR}"
+      gcloud redis instances create $REDIS_NAME --tier=basic --size=1 --region=$REGION --redis-version=redis_7_0 --network="$(gcloud compute networks list --uri | grep -oP '(?<=/compute/v1/).+')" --zone=$ZONE --connect-mode=DIRECT_PEERING --display-name=$REDIS_NAME
+    fi
     
     DB_HOST=\"$(gcloud sql instances describe $DB_NAME --format="value(ipAddresses.ipAddress)" | cut -d ';' -f 1)\" # get the db ip
     REDISCONNECT="$(gcloud redis instances describe $REDIS_NAME --region=$REGION --format="value(host)")":"$(gcloud redis instances describe $REDIS_NAME --region=$REGION --format="value(port)")" # get the redis ip and port
@@ -261,11 +242,11 @@ function setup_infrastructure() {
     --display-name="${SERVICE_ACCOUNT_BUCKET_NAME}" &> /dev/null # create the service account for the bucket
     gcloud projects add-iam-policy-binding $PROJECT_ID \
     --member="serviceAccount:${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/storage.admin" &> /dev/null  # add the storage admin role to the service account
+    --role="roles/storage.admin"  # add the storage admin role to the service account
     
-    gcloud storage buckets create gs://${BUCKET_NAME} --no-public-access-prevention --location="$REGION" --storage-class=STANDARD &> /dev/null # create the bucket
-        gcloud storage buckets add-iam-policy-binding gs://${BUCKET_NAME} --member=allUsers --role=roles/storage.objectViewer --quiet &> /dev/null # add the object viewer role to the bucket so all users can view the bucket
-            gcloud storage buckets update --clear-soft-delete gs://${BUCKET_NAME} --quiet &> /dev/null # update the bucket to clear the soft delete
+    gcloud storage buckets create gs://${BUCKET_NAME} --no-public-access-prevention --location="$REGION" # create the bucket
+        gcloud storage buckets add-iam-policy-binding gs://${BUCKET_NAME} --member=allUsers --role=roles/storage.objectViewer --quiet # add the object viewer role to the bucket so all users can view the bucket
+            gcloud storage buckets update --clear-soft-delete gs://${BUCKET_NAME} --quiet # update the bucket to clear the soft delete
 
     gcloud iam service-accounts keys create ./KEY.JSON \
         --iam-account="${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
@@ -302,7 +283,8 @@ function setup_infrastructure() {
           --metadata-from-file="startup-script=./StartEngine.sh"
    
    # create the instance group                            
-    gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=2
+    gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=$START_AMOUNT_ENGINES
+
     checkError
     
     # create the firewall rule
@@ -312,9 +294,9 @@ function setup_infrastructure() {
     #set autoscaling of the instance group
     gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME \
       --zone=$ZONE \
-      --max-num-replicas 5 \
+      --max-num-replicas $MAX_AMOUNT_ENGINES \
       --target-cpu-utilization 0.80 \
-      --cool-down-period 450    
+      --cool-down-period 450 
     checkError
     
     #create healthcheck
@@ -330,7 +312,7 @@ function setup_infrastructure() {
     checkError
     
     #add the instance group to the backend
-    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE  --quiet
+    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE  --quiet 
     checkError
     
     #create the ssl policy (only do this once)
@@ -340,11 +322,11 @@ function setup_infrastructure() {
     
     #create the load balancer proxy
     gcloud compute target-https-proxies create lb-proxy --url-map lb-map \
-    --ssl-certificates $SSL_CERT_NAME --ssl-policy=$SSL_POLICY_NAME 
+    --ssl-certificates $SSL_CERT_NAME --ssl-policy=$SSL_POLICY_NAME &> /dev/null
     checkError
     
     #create the load balancer frontend
-    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address $LOADBALANCER_STATIC_ADDRESS_NAME 
+    gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address $LOADBALANCER_STATIC_ADDRESS_NAME &> /dev/null
     checkError
     
     #print the ip address of the load balancer
@@ -367,7 +349,7 @@ function delete_infrastructure() {
   gcloud secrets delete env_vars --quiet &> /dev/null # delete the env_vars secret
   gcloud secrets delete service-account-key --quiet &> /dev/null # delete the service account key
   
-  source ./CONFIG.txt # source the config file
+  source $filename # source the config file
   
     echo -e "${CYAN}-----Deleting the deployment-----${STANDARD_COLOR}"
     
@@ -384,7 +366,7 @@ function delete_infrastructure() {
     
     
     #delete the bucket
-    gcloud storage buckets delete gs://${BUCKET_NAME} --quiet &> /dev/null
+    gcloud storage rm -r gs://${BUCKET_NAME} --quiet &> /dev/null
     
     #delete the service account
     gcloud iam service-accounts delete "${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" --quiet &> /dev/null 
@@ -429,6 +411,11 @@ function delete_infrastructure() {
     gcloud compute firewall-rules delete allowhttps --quiet &> /dev/null
     checkError
     
+    echo -e "${YELLOW}Deleting the ssl certificate ${STANDARD_COLOR}"
+    gcloud projects remove-iam-policy-binding $PROJECT_ID \
+        --member="serviceAccount:${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
+        --role="roles/storage.admin"
+    checkError
     
     echo -e "$GREEN succesfully deleted $STANDARD_COLOR"
     
@@ -444,7 +431,7 @@ function delete_infrastructure() {
 
 function Update_instances() {
   #update the instances
-  source ./CONFIG.txt # source the config fileµ
+  source $filename # source the config fileµ
   checks
   
   #stop the autoscaling
@@ -476,7 +463,7 @@ show_menu
 
 function create_backup() {
   #create a backup of the database
-source ./CONFIG.txt # source the config file
+source $filename # source the config file
 checks
 echo -e "${CYAN}Checking if the database exists${STANDARD_COLOR}"
 #check if the database exists
@@ -522,6 +509,61 @@ function restore_backup() {
   done
   show_menu
   }
+  
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+CYAN='\033[0;36m'
+STANDARD_COLOR='\033[0m'
+echo -e "${CYAN}################################${STANDARD_COLOR}"
+echo -e "${CYAN}|         Interactives         |${STANDARD_COLOR}"
+echo -e "${CYAN}|         Start script         |${STANDARD_COLOR}"
+echo -e "${CYAN}|            gcloud            |${STANDARD_COLOR}"
+echo -e "${CYAN}################################${STANDARD_COLOR}"
+choice=""
+while [ ! "$choice" = "Y" ] && [ ! "$choice" = "n" ] && [ ! "$choice" = "y" ] && [ ! "$choice" = "N" ] ; do
+read -p "do you want to choose a config file (default is ./CONFIG.txt)? (y/N): " choice
+if [ "$choice" = "" ] ; then
+  choice="n"
+fi
+done
+if [ "$choice" = "Y" ] || [ "$choice" = "y" ]; then
+  while [ ! -f "$filename" ]; do
+    read -p "Enter the name of the config file: " filename
+    if [ ! -f "$filename" ]; then
+      echo -e "${RED}File not found${STANDARD_COLOR}"
+    fi
+  done
+else
+  filename="./CONFIG.txt"
+  
+fi
+
+if (find $filename &> /dev/null); then
+    echo -e "${GREEN}$filename found${STANDARD_COLOR}"
+    
+    
+else
+    echo -e "${RED}$filename not found${STANDARD_COLOR}"
+    choice=0 
+    while ( [ $choice -ne 1 ] && [ $choice -ne 2 ] ) do
+    echo -e "${YELLOW} do you want to use your own file name press 1 or do you want to create a config file press 2 ${STANDARD_COLOR}"
+    read -p "Enter your choice: " choice
+    if [ "$choice" -eq 1 ]; then
+    read -p "Enter the name of the custom config file: " filename
+    echo -e "${GREEN}Using $filename${STANDARD_COLOR}"
+    elif [ "$choice" -eq 2 ]; then
+      cp ./CONFIGTemplate.txt ./CONFIG.txt
+      filename="./CONFIG.txt"
+      echo -e "${GREEN}CONFIG.txt created${STANDARD_COLOR}"
+    else
+      echo -e "${RED}Invalid choice${STANDARD_COLOR}"
+    fi
+done
+    
+    
+fi
+
   
 show_menu
 
