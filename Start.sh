@@ -358,8 +358,9 @@ function delete_infrastructure() {
       #check if the user wants to delete the database or not for a quicker restart
         echo -e "${YELLOW}Skipping the database deletion${STANDARD_COLOR}"
     else
-    echo -e "${YELLOW}Deleting the database${STANDARD_COLOR}"
+    echo -e "${YELLOW}Deleting the Redis${STANDARD_COLOR}"
     gcloud redis instances delete $REDIS_NAME --region=$REGION --quiet &> /dev/null # delete the redis instance
+    echo -e "${YELLOW}Deleting the Database${STANDARD_COLOR}"
     gcloud sql instances delete $DB_NAME  --quiet &> /dev/null # delete the database
     checkError
     fi
