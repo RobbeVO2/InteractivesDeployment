@@ -39,9 +39,9 @@ function edit_config() {
   #edit the config file
   editor=""
   echo -e "${CYAN}-------Editing the config file-------${STANDARD_COLOR}"
-  while ( ! which $editor) do  
+  while ( ! which $editor &> /dev/null) do  
   read -p "choose your favorite editor: " editor
-  if ( ! which $editor) then
+  if ( ! which $editor &> /dev/null) then
     echo -e "${RED}editor not found${STANDARD_COLOR}"
   fi
   done
@@ -216,7 +216,7 @@ function setup_infrastructure() {
         echo -e "${YELLOW}Database already exists${STANDARD_COLOR}"
     else
         echo -e "${YELLOW}Creating database${STANDARD_COLOR}"
-        gcloud sql instances create "$DB_NAME" --database-version="$DB_TYPE" --tier="$DB_ENGINE_TYPE" --region="$REGION" --root-password="$DB_PASS" --authorized-networks="0.0.0.0/0" # create the database
+        gcloud sql instances create "$DB_NAME" --database-version="$DB_TYPE" --tier="$DB_ENGINE_TYPE" --region="$REGION" --root-password="$DB_PASS" --authorized-networks="0.0.0.0/0" &> /dev/null # create the database
     fi
     
      #TODO add check for redis
@@ -226,7 +226,7 @@ function setup_infrastructure() {
         echo -e "${YELLOW}Redis instance already exists${STANDARD_COLOR}"
     else
         echo -e "${YELLOW}Creating redis instance${STANDARD_COLOR}"
-      gcloud redis instances create $REDIS_NAME --tier=basic --size=1 --region=$REGION --redis-version=redis_7_0 --network="$(gcloud compute networks list --uri | grep -oP '(?<=/compute/v1/).+')" --zone=$ZONE --connect-mode=DIRECT_PEERING --display-name=$REDIS_NAME
+      gcloud redis instances create $REDIS_NAME --tier=basic --size=1 --region=$REGION --redis-version=redis_7_0 --network="$(gcloud compute networks list --uri | grep -oP '(?<=/compute/v1/).+')" --zone=$ZONE --connect-mode=DIRECT_PEERING --display-name=$REDIS_NAME &> /dev/null # create the redis instance
     fi
     
     DB_HOST=\"$(gcloud sql instances describe $DB_NAME --format="value(ipAddresses.ipAddress)" | cut -d ';' -f 1)\" # get the db ip
@@ -234,7 +234,7 @@ function setup_infrastructure() {
     # check if the instance template exists and delete it if it does
     if(gcloud compute instance-templates list --format="value(name)" | grep -q $TEMPLATE_NAME &> /dev/null)
     then
-    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet 
+    gcloud compute instance-templates delete $TEMPLATE_NAME  --quiet &> /dev/null
     fi
     # bucket creation
     # create service account
@@ -242,11 +242,11 @@ function setup_infrastructure() {
     --display-name="${SERVICE_ACCOUNT_BUCKET_NAME}" &> /dev/null # create the service account for the bucket
     gcloud projects add-iam-policy-binding $PROJECT_ID \
     --member="serviceAccount:${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/storage.admin"  # add the storage admin role to the service account
+    --role="roles/storage.admin"  &> /dev/null # add the storage admin role to the service account
     
-    gcloud storage buckets create gs://${BUCKET_NAME} --no-public-access-prevention --location="$REGION" # create the bucket
-        gcloud storage buckets add-iam-policy-binding gs://${BUCKET_NAME} --member=allUsers --role=roles/storage.objectViewer --quiet # add the object viewer role to the bucket so all users can view the bucket
-            gcloud storage buckets update --clear-soft-delete gs://${BUCKET_NAME} --quiet # update the bucket to clear the soft delete
+    gcloud storage buckets create gs://${BUCKET_NAME} --no-public-access-prevention --location="$REGION" &> /dev/null # create the bucket
+        gcloud storage buckets add-iam-policy-binding gs://${BUCKET_NAME} --member=allUsers --role=roles/storage.objectViewer --quiet  &> /dev/null # add the object viewer role to the bucket so all users can view the bucket
+            gcloud storage buckets update --clear-soft-delete gs://${BUCKET_NAME} --quiet &> /dev/null # update the bucket to clear the soft delete
 
     gcloud iam service-accounts keys create ./KEY.JSON \
         --iam-account="${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
@@ -269,29 +269,34 @@ function setup_infrastructure() {
     echo "project_id=$PROJECT_ID" >> /tmp/env_vars.txt
     echo "REDISCONNECT=$REDISCONNECT" >> /tmp/env_vars.txt
     echo "gitlab_url=$gitlab_url" >> /tmp/env_vars.txt
+    echo "API_KEY_CHECKER=$API_KEY_CHECKER" >> /tmp/env_vars.txt
     gcloud secrets create env_vars --data-file=/tmp/env_vars.txt &> /dev/null
     rm /tmp/env_vars.txt
     #end key creation
     
     
     # create the instance template
+    echo -e "${CYAN}Creating the instance template${STANDARD_COLOR}"
     gcloud compute instance-templates create $TEMPLATE_NAME \
           --image-project=debian-cloud \
           --image-family=debian-12 \
           --machine-type=$MACHINE_TYPE \
           --scopes="https://www.googleapis.com/auth/cloud-platform" \
-          --metadata-from-file="startup-script=./StartEngine.sh"
+          --metadata-from-file="startup-script=./StartEngine.sh" &> /dev/null
    
-   # create the instance group                            
-    gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=$START_AMOUNT_ENGINES
+   # create the instance group   
+     echo -e "${CYAN}Creating the instance group${STANDARD_COLOR}"                         
+    gcloud compute instance-groups managed create $INSTANCE_GROUP_NAME --zone=$ZONE --template=$TEMPLATE_NAME --size=$START_AMOUNT_ENGINES &> /dev/null
 
     checkError
     
     # create the firewall rule
+    echo -e "${CYAN}Creating the firewall rule${STANDARD_COLOR}"
     gcloud compute firewall-rules create allowhttps --action=ALLOW --rules=tcp:443,tcp:80,tcp:5000 --source-ranges=0.0.0.0/0 &> /dev/null
     checkError
     
     #set autoscaling of the instance group
+    echo -e "${CYAN}Setting the autoscaling${STANDARD_COLOR}"
     gcloud compute instance-groups managed set-autoscaling $INSTANCE_GROUP_NAME \
       --zone=$ZONE \
       --max-num-replicas $MAX_AMOUNT_ENGINES \
@@ -300,32 +305,39 @@ function setup_infrastructure() {
     checkError
     
     #create healthcheck
+    echo -e "${CYAN}Creating the healthcheck${STANDARD_COLOR}"
     gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000 &> /dev/null
     checkError
     
     #set the port mapping
+    echo -e "${CYAN}Setting the port mapping${STANDARD_COLOR}"
     gcloud compute instance-groups set-named-ports $INSTANCE_GROUP_NAME --named-ports=http:5000 --zone=$ZONE &> /dev/null
     checkError
    
    #creat the load balancer backend 
+    echo -e "${CYAN}Creating the load balancer backend${STANDARD_COLOR}"
     gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP  --session-affinity=GENERATED_COOKIE --global &> /dev/null
     checkError
     
     #add the instance group to the backend
+    echo -e "${CYAN}Adding the instance group to the backend${STANDARD_COLOR}"
     gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE  --quiet &> /dev/null 
     checkError
     
     #create the ssl policy (only do this once)
 #    gcloud compute ssl-certificates create my-ssl-cert --domains "www.interactives.site" --global 
-    gcloud compute url-maps create lb-map --default-service lb-backend 
+    echo -e "${CYAN}Creating the load balancer map${STANDARD_COLOR}"
+    gcloud compute url-maps create lb-map --default-service lb-backend &> /dev/null
     checkError
     
     #create the load balancer proxy
+    echo -e "${CYAN}Creating the load balancer proxy${STANDARD_COLOR}"
     gcloud compute target-https-proxies create lb-proxy --url-map lb-map \
     --ssl-certificates $SSL_CERT_NAME --ssl-policy=$SSL_POLICY_NAME &> /dev/null
     checkError
     
     #create the load balancer frontend
+    echo -e "${CYAN}Creating the load balancer frontend${STANDARD_COLOR}"
     gcloud compute forwarding-rules create lb-frontend --global --target-https-proxy lb-proxy --ports=443 --address $LOADBALANCER_STATIC_ADDRESS_NAME &> /dev/null
     checkError
     
@@ -415,7 +427,7 @@ function delete_infrastructure() {
     echo -e "${YELLOW}Deleting the ssl certificate ${STANDARD_COLOR}"
     gcloud projects remove-iam-policy-binding $PROJECT_ID \
         --member="serviceAccount:${SERVICE_ACCOUNT_BUCKET_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
-        --role="roles/storage.admin"
+        --role="roles/storage.admin" &> /dev/null
     checkError
     
     echo -e "$GREEN succesfully deleted $STANDARD_COLOR"
