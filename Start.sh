@@ -288,7 +288,7 @@ function setup_infrastructure() {
     checkError
     
     # create the firewall rule
-    gcloud compute firewall-rules create allowhttps --action=ALLOW --rules=tcp:443,tcp:80,tcp:5000 --source-ranges=0.0.0.0/0 
+    gcloud compute firewall-rules create allowhttps --action=ALLOW --rules=tcp:443,tcp:80,tcp:5000 --source-ranges=0.0.0.0/0 &> /dev/null
     checkError
     
     #set autoscaling of the instance group
@@ -296,23 +296,23 @@ function setup_infrastructure() {
       --zone=$ZONE \
       --max-num-replicas $MAX_AMOUNT_ENGINES \
       --target-cpu-utilization 0.80 \
-      --cool-down-period 450 
+      --cool-down-period 450 &> /dev/null
     checkError
     
     #create healthcheck
-    gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000 
+    gcloud compute http-health-checks create lb-health --check-interval 5s --unhealthy-threshold 2  --request-path /health --port 5000 &> /dev/null
     checkError
     
     #set the port mapping
-    gcloud compute instance-groups set-named-ports $INSTANCE_GROUP_NAME --named-ports=http:5000 --zone=$ZONE 
+    gcloud compute instance-groups set-named-ports $INSTANCE_GROUP_NAME --named-ports=http:5000 --zone=$ZONE &> /dev/null
     checkError
    
    #creat the load balancer backend 
-    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP  --session-affinity=GENERATED_COOKIE --global 
+    gcloud compute backend-services create lb-backend --http-health-checks lb-health --port-name=http --protocol HTTP  --session-affinity=GENERATED_COOKIE --global &> /dev/null
     checkError
     
     #add the instance group to the backend
-    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE  --quiet 
+    gcloud compute backend-services add-backend lb-backend --instance-group $INSTANCE_GROUP_NAME --global --instance-group-zone=$ZONE  --quiet &> /dev/null 
     checkError
     
     #create the ssl policy (only do this once)
